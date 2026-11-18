@@ -1,0 +1,189 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useDashboardStats } from "@/hooks/useDashboardStats";
+import StockRisk from "@/components/dashboard/stockRisk";
+import { StockListProvider } from "@/store/stockList";
+import { SettingProvider } from "@/store/setting";
+import type { HouseholdMember } from "@/interfaces/family";
+import type { Stock } from "@/interfaces/stock";
+import { EXCLUDED_IDS, NOW, household, stockList, stockTags } from "../../test/fixtures/expiredStock";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+type Stats = ReturnType<typeof useDashboardStats>;
+let stats: Stats;
+
+function Probe() {
+  stats = useDashboardStats();
+  return null;
+}
+
+let container: HTMLDivElement;
+let root: Root;
+
+async function render(data: { stockList: Stock[]; household: HouseholdMember[] }, withStockRisk = false) {
+  localStorage.setItem("stockList", JSON.stringify(data.stockList));
+  localStorage.setItem("stockpile_household", JSON.stringify(data.household));
+  localStorage.setItem("stockpile_stockTags", JSON.stringify(stockTags));
+  await act(async () => {
+    root.render(
+      <StockListProvider>
+        <SettingProvider>
+          <Probe />
+          {withStockRisk && <StockRisk />}
+        </SettingProvider>
+      </StockListProvider>
+    );
+  });
+}
+
+const byId = (ids: string[]) => stockList.filter((s) => ids.includes(s.id));
+const withoutExpired = stockList.filter((s) => !s.expirationDate || s.expirationDate > "2026-11-18");
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  localStorage.clear();
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+});
+
+describe("useDashboardStats：過期物資（ISSUE-004）", () => {
+  describe("部分物資過期", () => {
+    beforeEach(async () => {
+      await render({ stockList, household });
+    });
+
+    it("總熱量與食物天數只計未過期物資（含沒有到期日的物資）", () => {
+      expect(stats.currentCalories).toBe(17500);
+      expect(stats.survivalFoodDays).toBe(8);
+    });
+
+    it("食物的過期庫存換算為可多撐的天數，以未捨去的值計算", () => {
+      expect(stats.foodExpired.rawDays).toBeCloseTo(8.75);
+      expect(stats.foodExpired.rawDaysWithExpired).toBeCloseTo(16.25);
+      expect(stats.foodExpired.expiredExtraDays).toBe(8);
+    });
+
+    it("飲水全部過期時天數為 0，另有 15 天的過期庫存", () => {
+      expect(stats.currentWater).toBe(0);
+      expect(stats.survivalWaterDays).toBe(0);
+      expect(stats.waterExpired.expiredExtraDays).toBe(15);
+    });
+
+    it("全部過期的類別仍不列為未儲備", () => {
+      expect(stats.missingTypeStock).not.toContain("water");
+    });
+
+    it("多標籤類別：天數取最少的標籤，過期天數不被單一標籤的過期量誇大", () => {
+      const pet = stats.specialNeedsStatus.pet!;
+      expect(pet.tags.tag_dry.days).toBe(3);
+      expect(pet.tags.tag_dry.expiredTotal).toBe(1000);
+      expect(pet.tags.tag_can.days).toBe(8);
+      expect(pet.days).toBe(3);
+      expect(pet.bottleneck).toBe("乾糧");
+      // 乾糧含過期可撐 13 天，但主食罐只有 8 天，所以只多 5 天
+      expect(pet.expired.expiredExtraDays).toBe(5);
+    });
+
+    it("整體天數取各維度最小值，與資源瓶頸分析一致", () => {
+      expect(stats.survivalDays).toBe(
+        Math.min(stats.survivalFoodDays, stats.survivalWaterDays, stats.specialNeedsStatus.pet!.days)
+      );
+      expect(stats.survivalDays).toBe(0);
+      expect(stats.progressPercent).toBe(0);
+    });
+
+    it("已排除 N 項只計原本會計入天數的過期物資", () => {
+      expect(stats.excludedExpiredCount).toBe(EXCLUDED_IDS.length);
+    });
+
+    it("已過期清單仍包含所有過期物資", () => {
+      expect(stats.expiredStock.map((s) => s.id).sort()).toEqual(
+        stockList.filter((s) => s.expirationDate === "2026-01-01").map((s) => s.id).sort()
+      );
+    });
+  });
+
+  it("沒有過期物資時，數值與排除前相同且沒有補充資訊", async () => {
+    await render({ stockList: withoutExpired, household });
+
+    expect(stats.currentCalories).toBe(17500);
+    expect(stats.excludedExpiredCount).toBe(0);
+    expect(stats.foodExpired.expiredExtraDays).toBe(0);
+    expect(stats.waterExpired.expiredExtraDays).toBe(0);
+    expect(stats.specialNeedsStatus.pet!.expired.expiredExtraDays).toBe(0);
+    expect(stats.expiredStock).toEqual([]);
+  });
+
+  it("只有不計入天數的過期物資時，不顯示排除數量", async () => {
+    await render({ stockList: byId(["food_valid", "mask_expired", "unused_tag_expired", "food_no_kcal_expired"]), household });
+
+    expect(stats.expiredStock).toHaveLength(3);
+    expect(stats.excludedExpiredCount).toBe(0);
+  });
+
+  it("所有物資都過期時，各維度天數為 0", async () => {
+    await render({ stockList: byId(["food_expired", "water_expired", "dry_expired"]), household });
+
+    expect(stats.currentCalories).toBe(0);
+    expect(stats.survivalFoodDays).toBe(0);
+    expect(stats.survivalWaterDays).toBe(0);
+    expect(stats.specialNeedsStatus.pet!.days).toBe(0);
+    expect(stats.survivalDays).toBe(0);
+    expect(stats.foodExpired.expiredExtraDays).toBe(7);
+    expect(stats.excludedExpiredCount).toBe(3);
+  });
+
+  it("每日需求為 0 時不換算過期庫存的天數", async () => {
+    const petOnly = household.filter((m) => m.identity === "pet");
+    await render({ stockList, household: petOnly });
+
+    expect(stats.foodExpired).toEqual({ rawDays: 0, rawDaysWithExpired: 0, expiredExtraDays: 0 });
+    expect(stats.waterExpired.expiredExtraDays).toBe(0);
+  });
+});
+
+describe("資源瓶頸分析的呈現（ISSUE-004）", () => {
+  it("有過期庫存的維度顯示分段進度條與補充文字，並顯示圖例", async () => {
+    await render({ stockList, household }, true);
+    const text = container.textContent ?? "";
+
+    expect(text).toContain("另有相當於 15 天用量的過期庫存");
+    expect(text).toContain("另有相當於 8 天用量的過期庫存");
+    expect(text).toContain("另有相當於 5 天用量的過期庫存");
+    expect(container.querySelectorAll('[data-slot="segmented-progress"]')).toHaveLength(3);
+    expect(text).toContain("有效庫存");
+    expect(text).toContain("過期庫存");
+    // 最短板是飲水（0 天，另有過期庫存）
+    expect(text).toContain("另有過期庫存，建議檢視並更換。");
+  });
+
+  it("過期與有效庫存合計超過目標天數時，進度條不超過 100%", async () => {
+    const bigExpired = { ...stockList.find((s) => s.id === "water_expired")!, count: 100 };
+    await render({ stockList: [bigExpired], household }, true);
+
+    const bar = container.querySelector('[data-slot="segmented-progress"]')!;
+    const expired = bar.querySelector<HTMLElement>('[data-segment="expired"]')!;
+    expect(expired.style.width).toBe("100%");
+    expect(container.textContent).toContain("另有相當於 100 天用量的過期庫存");
+  });
+
+  it("沒有過期庫存時維持原本的呈現", async () => {
+    await render({ stockList: withoutExpired, household }, true);
+    const text = container.textContent ?? "";
+
+    expect(container.querySelector('[data-slot="segmented-progress"]')).toBeNull();
+    expect(text).not.toContain("過期庫存");
+    expect(text).toContain("建議優先補充。");
+  });
+});

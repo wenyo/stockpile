@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NavLink } from "react-router";
 
 export default function SurvivalAnalysis() {
-  const { survivalDays, currentCalories, progressPercent, specialNeedsStatus } = useDashboardStats();
+  const { survivalDays, currentCalories, progressPercent, specialNeedsStatus, excludedExpiredCount } = useDashboardStats();
   const { openModal } = useContext(ModalContext);
   const { setting, household } = useContext(SettingContext);
   const { relativeTime, stockList } = useContext(StockListContext);
@@ -236,6 +236,11 @@ export default function SurvivalAnalysis() {
                     天
                   </span>
                 </div>
+                {excludedExpiredCount > 0 && (
+                  <span className="mt-2 text-xs sm:text-sm text-muted-foreground">
+                    已排除 {excludedExpiredCount} 項過期物資
+                  </span>
+                )}
               </div>
 
               {/* Preparedness Level Badge & Progress Bar */}

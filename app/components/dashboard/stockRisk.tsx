@@ -19,6 +19,7 @@ import { stockType } from "@/constant/stock";
 import { useDashboardStats } from '@/hooks/useDashboardStats';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { SegmentedProgress, EXPIRED_STRIPE_STYLE } from "@/components/dashboard/segmentedProgress";
 
 // 物資類別圖示對應
 const typeIconMap: Record<string, React.ReactNode> = {
@@ -38,7 +39,7 @@ const typeIconMap: Record<string, React.ReactNode> = {
 const getIcon = (type: string) => typeIconMap[type] || <PackageOpen strokeWidth={1.8} size={18} />;
 
 export default function StockRisk() {
-  const { missingTypeStock, survivalFoodDays, survivalWaterDays, specialNeedsStatus, setting } = useDashboardStats();
+  const { missingTypeStock, survivalFoodDays, survivalWaterDays, foodExpired, waterExpired, specialNeedsStatus, setting } = useDashboardStats();
 
   const targetDays = setting?.targetDays || 30;
 
@@ -48,30 +49,35 @@ export default function StockRisk() {
       label: stockType.water,
       icon: typeIconMap.water,
       days: survivalWaterDays,
+      expired: waterExpired,
     },
     food: {
       key: 'food',
       label: stockType.food,
       icon: typeIconMap.food,
       days: survivalFoodDays,
+      expired: foodExpired,
     },
     infant: {
       key: 'infant',
       label: stockType.infantStapleFood,
       icon: typeIconMap.infant,
       days: specialNeedsStatus?.infant?.days || 0,
+      expired: specialNeedsStatus?.infant?.expired,
     },
     pet: {
       key: 'pet',
       label: stockType.petStapleFood,
       icon: typeIconMap.pet,
       days: specialNeedsStatus?.pet?.days || 0,
+      expired: specialNeedsStatus?.pet?.expired,
     },
     medicine: {
       key: 'medicine',
       label: stockType.medicine,
       icon: typeIconMap.medicine,
       days: specialNeedsStatus?.medicine?.days || 0,
+      expired: specialNeedsStatus?.medicine?.expired,
     },
   }
 
@@ -86,6 +92,8 @@ export default function StockRisk() {
   const survivalPillars = [...rawPillars].sort((a, b) => a.days - b.days);
   const bottleneck = survivalPillars[0];
   const isAllAchieved = bottleneck ? bottleneck.days >= targetDays : false;
+  const hasExpiredExtra = (pillar: RawPillarsType) => (pillar.expired?.expiredExtraDays ?? 0) > 0;
+  const showExpiredLegend = survivalPillars.some(hasExpiredExtra);
 
   // 致命物資分類
   const criticalTypes = ['water', 'food', 'infantStapleFood', 'petStapleFood', 'medicine', 'medical'];
@@ -197,7 +205,8 @@ export default function StockRisk() {
                   <>
                     限制生存天數的主因為{" "}
                     <strong className="text-foreground font-semibold">{bottleneck.label}</strong>
-                    （可支撐 <strong className="text-danger font-bold">{bottleneck.days}</strong> 天），建議優先補充。
+                    （可支撐 <strong className="text-danger font-bold">{bottleneck.days}</strong> 天），
+                    {hasExpiredExtra(bottleneck) ? "另有過期庫存，建議檢視並更換。" : "建議優先補充。"}
                   </>
                 )}
               </p>
@@ -215,6 +224,7 @@ export default function StockRisk() {
               {survivalPillars.map((pillar) => {
                 const isBottleneck = !isAllAchieved && pillar.key === bottleneck.key;
                 const status = getPillarStatus(pillar.days, isBottleneck);
+                const expiredExtraDays = pillar.expired?.expiredExtraDays ?? 0;
 
                 return (
                   <div
@@ -262,18 +272,46 @@ export default function StockRisk() {
                       </div>
                     </div>
 
-                    {/* Row 2: Progress Bar */}
+                    {/* Row 2: Progress Bar（有過期庫存時以未捨去的比例分段） */}
                     <div className="w-full pt-0.5">
-                      <Progress
-                        value={status.percent}
-                        indicatorColor={status.barColor}
-                        className="h-2 w-full bg-muted/60"
-                      />
+                      {expiredExtraDays > 0 && pillar.expired ? (
+                        <SegmentedProgress
+                          value={(pillar.expired.rawDays / targetDays) * 100}
+                          extraValue={((pillar.expired.rawDaysWithExpired - pillar.expired.rawDays) / targetDays) * 100}
+                          indicatorColor={status.barColor}
+                          label={`${pillar.label}儲備進度`}
+                          className="h-2 w-full bg-muted/60"
+                        />
+                      ) : (
+                        <Progress
+                          value={status.percent}
+                          indicatorColor={status.barColor}
+                          className="h-2 w-full bg-muted/60"
+                        />
+                      )}
                     </div>
+                    {expiredExtraDays > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        另有相當於 <span className="font-semibold text-foreground tabular-nums">{expiredExtraDays}</span> 天用量的過期庫存
+                      </p>
+                    )}
                   </div>
                 );
               })}
             </div>
+
+            {showExpiredLegend && (
+              <div className="flex items-center justify-end gap-4 px-1 pt-1 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2 w-4 rounded-full bg-muted-foreground/60" />
+                  有效庫存
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2 w-4 rounded-full border bg-muted-foreground/15" style={EXPIRED_STRIPE_STYLE} />
+                  過期庫存
+                </span>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -357,7 +395,7 @@ export default function StockRisk() {
           )}
 
           {sortedMissingTypes.length > 0 && (
-            <div className="mt-4 pt-3 border-t border-border/30 flex items-center justify-between text-xs text-muted-foreground">
+            <div className="mt-4 pt-3 border-t border-border/30 flex items-center justify-end text-xs text-muted-foreground">
               <span>⚠️ 標註「致命缺失」之物資為生存不可或缺項目</span>
             </div>
           )}

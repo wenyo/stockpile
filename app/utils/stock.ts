@@ -13,12 +13,17 @@ function isLowCount(count: number | undefined, type: keyof typeof stockType, vol
   return Number(comparedValue) <= WARNING_COUNT;
 }
 
+// 到期日的解析與邊界問題見 docs/ISSUES.md 第 10 項，修正時只需改這裡
+export function isExpired(stock: Pick<Stock, "expirationDate">, now: number = Date.now()): boolean {
+  return !!stock.expirationDate && new Date(stock.expirationDate).getTime() < now;
+}
+
 export function getStockStatus(stock: Stock): StockStatus {
-  const isExpired = !!stock.expirationDate && new Date(stock.expirationDate).getTime() < Date.now();
-  const isExpiringSoon = !isExpired && isWithinWarningPeriod(stock.expirationDate);
+  const expired = isExpired(stock);
+  const isExpiringSoon = !expired && isWithinWarningPeriod(stock.expirationDate);
   const isLowStock = isLowCount(stock.count, stock.type, stock.volume);
 
-  return { isExpired, isExpiringSoon, isLowStock };
+  return { isExpired: expired, isExpiringSoon, isLowStock };
 }
 
 export function getStockPriority(stock: Stock): number {
