@@ -7,13 +7,13 @@
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://wenyo.github.io/stockpile/stock-list</loc>
+    <loc>https://wenyo.github.io/stockpile/stock-list/</loc>
     <lastmod>2026-10-08</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://wenyo.github.io/stockpile/setting</loc>
+    <loc>https://wenyo.github.io/stockpile/setting/</loc>
     <lastmod>2026-10-08</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>

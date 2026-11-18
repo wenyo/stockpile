@@ -34,6 +34,7 @@ export function meta({}: Route.MetaArgs) {
       content: "https://wenyo.github.io/stockpile/pwa-512x512.png",
     },
     { property: "og:locale", content: "zh_TW" },
+    { tagName: "link", rel: "canonical", href: "https://wenyo.github.io/stockpile/" },
 
     { name: "twitter:card", content: "summary_large_image" },
     {
