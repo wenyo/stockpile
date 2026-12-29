@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { X, Plus, Trash2, Package } from "lucide-react";
 import { StockListContext } from "@/store/stockList";
 import { ModalContext } from "@/store/modal";
@@ -9,29 +9,35 @@ import { stockType, stockItemUnit, medicineUnit, volumeUnit } from "@/constant/s
 import { toast } from "sonner";
 import { modalTypeConstant } from "@/interfaces/modal";
 import type { Stock } from "@/interfaces/stock";
+import {
+  computeStockChanges,
+  getCurrentQty,
+  getSelectedRowIndex,
+  hasDuplicateStock,
+  isValidRow,
+  type StockAction,
+  type StockChangeRow,
+} from "@/utils/stockUpdate";
 
-type ActionType = "use" | "add";
-
-interface StockRow {
-  id: string;
-  action: ActionType;
-  type: string;
-  stockId: string;
-  count: string;
-}
+type StockRow = StockChangeRow & { type: string };
 
 export default function UpdateStockModal() {
   const { stockList, updateStock, removeStock } = useContext(StockListContext);
   const { closeModal, modalType } = useContext(ModalContext);
 
+  // 遞增編號，避免同一毫秒內新增的列 id 重複
+  const nextRowId = useRef(1);
   const [rows, setRows] = useState<StockRow[]>([
-    { id: Date.now().toString(), action: "use", type: "all", stockId: "", count: "" }
+    { id: "row-0", action: "use", type: "all", stockId: "", count: "" }
   ]);
 
   if (modalType !== modalTypeConstant.UPDATE_STOCK) return null;
 
+  const selectedRowIndex = getSelectedRowIndex(rows);
+
   const addRow = () => {
-    setRows([...rows, { id: Date.now().toString(), action: "use", type: "all", stockId: "", count: "" }]);
+    const id = `row-${nextRowId.current++}`;
+    setRows([...rows, { id, action: "use", type: "all", stockId: "", count: "" }]);
   };
 
   const removeRow = (id: string) => {
@@ -47,40 +53,20 @@ export default function UpdateStockModal() {
   };
 
   const handleSubmit = () => {
-    const invalidRow = rows.find(r => !r.stockId || !r.count || isNaN(Number(r.count)) || Number(r.count) <= 0);
-    if (invalidRow) {
+    if (!rows.every(isValidRow)) {
       toast.error("請確認所有欄位皆已正確填寫，且數量需大於 0");
       return;
     }
+    if (hasDuplicateStock(rows)) {
+      toast.error("同一項物資只能出現在一筆異動中，請合併後再送出");
+      return;
+    }
 
-    // Process updates
-    rows.forEach(row => {
-      const stock = stockList.find(s => s.id === row.stockId);
-      if (stock) {
-        const rowCount = Number(row.count);
-        const isMed = stock.type === "medicine";
-        if (isMed) {
-          const currentVol = stock.volume ?? 0;
-          const newVol = row.action === "use" ? currentVol - rowCount : currentVol + rowCount;
-          if (newVol <= 0 && row.action === "use") {
-            removeStock(stock.id);
-          } else {
-            updateStock(stock.id, { ...stock, volume: Math.max(0, newVol) });
-          }
-        } else {
-          let newCount = stock.count || 0;
-          if (row.action === "use") {
-            newCount -= rowCount;
-          } else {
-            newCount += rowCount;
-          }
-
-          if (newCount <= 0 && row.action === "use") {
-            removeStock(stock.id);
-          } else {
-            updateStock(stock.id, { ...stock, count: Math.max(0, newCount) });
-          }
-        }
+    computeStockChanges(stockList, rows).forEach((change) => {
+      if (change.kind === "remove") {
+        removeStock(change.stockId);
+      } else {
+        updateStock(change.stock.id, change.stock);
       }
     });
 
@@ -105,10 +91,7 @@ export default function UpdateStockModal() {
     return stock.unit ? (stockItemUnit[stock.unit] || stock.unit) : "";
   };
 
-  const getStockCurrentQty = (stock?: Stock) => {
-    if (!stock) return 0;
-    return stock.type === "medicine" ? (stock.volume ?? 0) : (stock.count ?? 0);
-  };
+  const getStockCurrentQty = (stock?: Stock) => (stock ? getCurrentQty(stock) : 0);
 
   const getStockLabel = (stockId: string) => {
     const stock = stockList.find((s) => s.id === stockId);
@@ -116,7 +99,7 @@ export default function UpdateStockModal() {
     return `${stock.name} (剩餘 ${getStockCurrentQty(stock)} ${getStockUnit(stock)})`;
   };
 
-  const calculateRemaining = (stockId: string, action: ActionType, countInput: string) => {
+  const calculateRemaining = (stockId: string, action: StockAction, countInput: string) => {
     const stock = stockList.find((s) => s.id === stockId);
     if (!stock) return null;
     const inputCount = Number(countInput) || 0;
@@ -198,9 +181,12 @@ export default function UpdateStockModal() {
                           const currentQty = getStockCurrentQty(stock);
                           const unit = getStockUnit(stock);
                           const dateInfo = stock.expirationDate ? ` - ${stock.expirationDate} 到期` : "";
+                          const selectedAt = selectedRowIndex.get(stock.id);
+                          const isTaken = selectedAt !== undefined && selectedAt !== index + 1;
                           return (
-                            <SelectItem key={stock.id} value={stock.id}>
+                            <SelectItem key={stock.id} value={stock.id} disabled={isTaken}>
                               {stock.name} (剩餘 {currentQty} {unit}){dateInfo}
+                              {isTaken && `（已在第 ${selectedAt} 筆）`}
                             </SelectItem>
                           );
                         })}
