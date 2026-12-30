@@ -65,11 +65,12 @@ export function stockWater(stock: Stock): number {
   return count * (Number(stock.volume) || fallbackVolume);
 }
 
+// 容量未填時以 0 計算，由「待補全資料」提醒使用者補上
 function stockTagAmount(stock: Stock): number {
   const count = stock.type === "medicine"
     ? (stock.count !== undefined && stock.count !== null ? Number(stock.count) : 1)
     : (Number(stock.count) || 0);
-  return count * (Number(stock.volume) || 1);
+  return count * (Number(stock.volume) || 0);
 }
 
 function dailyWaterNeed(household: HouseholdMember[]): number {

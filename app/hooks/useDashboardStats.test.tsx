@@ -241,3 +241,29 @@ describe("總熱量只計家庭食物（ISSUE-006）", () => {
     expect(stats.excludedExpiredCount).toBe(0);
   });
 });
+
+describe("容量未填或為 0（ISSUE-009）", () => {
+  const medicineMember: HouseholdMember = {
+    ...household[0],
+    medicineNeeds: [{ medicineTagId: "tag_med", amount: 1, frequencyType: "timesPerDay", frequencyValue: 1 }],
+  };
+  const medicine = (volume: number | undefined): Stock =>
+    ({ ...stockList[0], id: "med", type: "medicine", count: 1, volume, medicineTagId: "tag_med" });
+
+  it.each([
+    ["已用完", 0, 0],
+    ["未填", undefined, 0],
+    ["剩 5 錠", 5, 5],
+  ])("藥品%s時的天數", async (_, volume, expected) => {
+    await render({ stockList: [medicine(volume)], household: [medicineMember] });
+    expect(stats.specialNeedsStatus.medicine!.days).toBe(expected);
+  });
+
+  it("主食未填容量時以 0 計算，並列為待補資料", async () => {
+    const dry = { ...stockList.find((s) => s.id === "dry_valid")!, count: 500, volume: undefined };
+    await render({ stockList: [dry], household });
+
+    expect(stats.specialNeedsStatus.pet!.tags.tag_dry.days).toBe(0);
+    expect(stats.missingInfoStock[0].missingFields).toContain("volume");
+  });
+});
