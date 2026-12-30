@@ -5,11 +5,7 @@ import { type Tag, type Stock } from "@/interfaces/stock";
 import { sampleHouseholdData, sampleFeedTags } from "@/constant/sampleData";
 import { StockListContext } from "@/store/stockList";
 import type { BackupData } from "@/utils/backup";
-
-export type SettingConfig = {
-  targetDays: number;
-  rotationDays: number;
-};
+import { defaultSetting, normalizeSetting, type SettingConfig } from "@/utils/setting";
 
 // 已通過驗證、等待使用者在確認視窗決定是否覆蓋的備份
 export type PendingImport = {
@@ -85,11 +81,6 @@ export function migrateTagsWithUnits(
   return { migratedTags, hasChanged };
 }
 
-const defaultSetting: SettingConfig = {
-  targetDays: 30,
-  rotationDays: 90,
-};
-
 export const SettingContext = createContext<SettingContextType>({
   setting: null,
   updateSetting: () => {},
@@ -125,7 +116,7 @@ export function SettingProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const localStorageSetting = localStorage.getItem("stockpile_setting");
     if (localStorageSetting) {
-      setSetting(JSON.parse(localStorageSetting));
+      setSetting(normalizeSetting(JSON.parse(localStorageSetting)));
     }
 
     const localStorageHousehold = localStorage.getItem("stockpile_household");
@@ -208,7 +199,7 @@ export function SettingProvider({ children }: { children: ReactNode }) {
   }, [stockTags, isDemo]);
 
   const updateSetting = (newSetting: Partial<SettingConfig>) => {
-    setSetting((prevSetting) => ({ ...prevSetting, ...newSetting }));
+    setSetting((prevSetting) => normalizeSetting({ ...prevSetting, ...newSetting }));
   };
 
   const updateHousehold = (newHousehold: Partial<HouseholdMember>) => {
@@ -235,7 +226,7 @@ export function SettingProvider({ children }: { children: ReactNode }) {
     return id;
   };
 
-  const replaceSetting = (newSetting: SettingConfig) => setSetting(newSetting);
+  const replaceSetting = (newSetting: SettingConfig) => setSetting(normalizeSetting(newSetting));
   const replaceHousehold = (newHousehold: HouseholdMember[]) => setHousehold(newHousehold);
   const replaceStockTags = (newTags:Tag[]) => setFeedTags(newTags);
 

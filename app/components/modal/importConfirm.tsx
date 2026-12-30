@@ -5,13 +5,10 @@ import { StockListContext } from "@/store/stockList";
 import { SettingContext, migrateTagsWithUnits } from "@/store/setting";
 import { ModalContext } from "@/store/modal";
 import { Button } from "@/components/ui/button";
+import { normalizeSetting } from "@/utils/setting";
 import { markOnboarded } from "@/utils/onboarding";
 
 const KEEP_CURRENT = "維持現有資料";
-
-function formatDays(days: number | undefined) {
-  return typeof days === "number" ? `${days} 天` : "未提供";
-}
 
 export default function ImportConfirmModal() {
   const { closeModal } = useContext(ModalContext);
@@ -19,13 +16,15 @@ export default function ImportConfirmModal() {
   const { pendingImport, setPendingImport, replaceSetting, replaceHousehold, replaceStockTags } = useContext(SettingContext);
 
   const data = pendingImport?.data;
+  // 顯示匯入後實際生效的天數
+  const setting = data?.setting && normalizeSetting(data.setting);
 
   const summary = [
     { label: "物資", value: data?.stockList ? `${data.stockList.length} 項` : null },
     { label: "家庭成員", value: data?.household ? `${data.household.length} 位` : null },
     { label: "標籤", value: data?.stockTags ? `${data.stockTags.length} 個` : null },
-    { label: "目標天數", value: data?.setting ? formatDays(data.setting.targetDays) : null },
-    { label: "輪替天數", value: data?.setting ? formatDays(data.setting.rotationDays) : null },
+    { label: "目標天數", value: setting ? `${setting.targetDays} 天` : null },
+    { label: "輪替天數", value: setting ? `${setting.rotationDays} 天` : null },
   ];
 
   function handleCancel() {

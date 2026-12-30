@@ -1,6 +1,6 @@
 import type { HouseholdMember } from "@/interfaces/family";
 import type { Stock, Tag } from "@/interfaces/stock";
-import type { SettingConfig } from "@/store/setting";
+import type { SettingConfig } from "@/utils/setting";
 
 // 使用者真實資料的最小假資料
 

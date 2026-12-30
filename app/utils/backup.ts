@@ -1,6 +1,6 @@
 import type { HouseholdMember } from "@/interfaces/family";
 import type { Stock, Tag } from "@/interfaces/stock";
-import type { SettingConfig } from "@/store/setting";
+import type { SettingConfig } from "@/utils/setting";
 import { stockType } from "@/constant/stock";
 import { identityConstants } from "@/constant/family";
 

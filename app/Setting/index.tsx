@@ -1,4 +1,4 @@
-import { useContext, useRef } from "react";
+import { useContext, useRef, useState } from "react";
 import { Plus, Target, RotateCw, UsersRound, Download, Upload, ShieldCheck, Smartphone, Info, MessageCircleQuestionMark } from "lucide-react";
 import { getIdentityIcon } from "@/utils/family";
 import { type HouseholdMember } from "@/interfaces/family";
@@ -9,9 +9,10 @@ import { StockListContext } from "@/store/stockList";
 import { ModalContext } from "@/store/modal";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
+import { DaysInput } from "@/components/daysInput";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { defaultSetting, type SettingConfig } from "@/utils/setting";
 import { BACKUP_VERSION, parseBackup } from "@/utils/backup";
 
 export default function SettingComponent() {
@@ -19,6 +20,29 @@ export default function SettingComponent() {
   const { isDemo, stockList } = useContext(StockListContext);
   const { openModal } = useContext(ModalContext);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const { targetDays, rotationDays } = setting ?? defaultSetting;
+  const [daysNotice, setDaysNotice] = useState<{ field: keyof SettingConfig; message: string } | null>(null);
+
+  const commitTargetDays = (input: number) => {
+    const days = Math.floor(input);
+    if (days < 1) {
+      setDaysNotice({ field: "targetDays", message: "目標天數至少 1 天，已還原為原本的設定。" });
+      return;
+    }
+    updateSetting({ targetDays: days });
+    setDaysNotice(days > rotationDays ? { field: "rotationDays", message: `輪替天數已一併調整為 ${days} 天，因為不得小於目標天數。` } : null);
+  };
+
+  const commitRotationDays = (input: number) => {
+    const days = Math.floor(input);
+    if (days < targetDays) {
+      setDaysNotice({ field: "rotationDays", message: `輪替天數不得小於目標天數（${targetDays} 天），已還原為原本的設定。` });
+      return;
+    }
+    updateSetting({ rotationDays: days });
+    setDaysNotice(null);
+  };
 
   const handleExport = () => {
     const data = {
@@ -86,10 +110,11 @@ export default function SettingComponent() {
               <div className="flex flex-col">
                 <span className="font-semibold text-base text-foreground">目標天數</span>
                 <span className="text-sm text-muted-foreground mt-0.5">設定遇到緊急狀況時，期望能維持全家生存的目標天數。</span>
+                {daysNotice?.field === "targetDays" && <span role="status" className="text-sm text-warning mt-1">{daysNotice.message}</span>}
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0 md:w-32">
-              <Input type="number" name="targetDays" className="h-10 text-center text-lg font-semibold" value={setting?.targetDays || 30} onChange={(e) => updateSetting({ targetDays: Number(e.target.value) })} />
+              <DaysInput name="targetDays" label="目標天數" value={targetDays} onCommit={commitTargetDays} />
               <span className="text-muted-foreground font-medium whitespace-nowrap">天</span>
             </div>
           </div>
@@ -102,10 +127,11 @@ export default function SettingComponent() {
               <div className="flex flex-col">
                 <span className="font-semibold text-base text-foreground">輪替天數</span>
                 <span className="text-sm text-muted-foreground mt-0.5">建議定期檢查庫存並將快過期的物資替換掉的天數週期。</span>
+                {daysNotice?.field === "rotationDays" && <span role="status" className="text-sm text-warning mt-1">{daysNotice.message}</span>}
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0 md:w-32">
-              <Input type="number" name="rotationDays" className="h-10 text-center text-lg font-semibold" value={setting?.rotationDays || 90} onChange={(e) => updateSetting({ rotationDays: Number(e.target.value) })} />
+              <DaysInput name="rotationDays" label="輪替天數" value={rotationDays} onCommit={commitRotationDays} />
               <span className="text-muted-foreground font-medium whitespace-nowrap">天</span>
             </div>
           </div>
