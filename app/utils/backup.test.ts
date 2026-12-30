@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BACKUP_VERSION, NEWER_VERSION_MESSAGE, parseBackup } from "@/utils/backup";
+import { BACKUP_VERSION, createBackup, NEWER_VERSION_MESSAGE, parseBackup } from "@/utils/backup";
 import { sampleFeedTags, sampleHouseholdData, sampleStockData } from "@/constant/sampleData";
 import { userHousehold, userSetting, userStockList, userStockTags } from "../../test/fixtures/userData";
 
@@ -33,6 +33,7 @@ describe("parseBackup（ISSUE-003）", () => {
           stockList: userStockList,
           stockTags: userStockTags,
         },
+        exportedAt: null,
       });
     });
 
@@ -48,27 +49,49 @@ describe("parseBackup（ISSUE-003）", () => {
 
     it("只有部分區塊的備份檔，缺少的區塊不出現在結果中", () => {
       const result = parse({ version: 1, stockList: userStockList, household: null });
-      expect(result).toEqual({ ok: true, data: { stockList: userStockList } });
+      expect(result).toEqual({ ok: true, data: { stockList: userStockList }, exportedAt: null });
     });
 
     it("空陣列視為有該區塊", () => {
       const result = parse({ version: 1, stockList: [], household: [], stockTags: [] });
-      expect(result).toEqual({ ok: true, data: { stockList: [], household: [], stockTags: [] } });
+      expect(result).toEqual({ ok: true, data: { stockList: [], household: [], stockTags: [] }, exportedAt: null });
     });
 
     it("舊欄位名稱 feedTags，結果改放在 stockTags", () => {
       const result = parse({ version: 1, feedTags: userStockTags });
-      expect(result).toEqual({ ok: true, data: { stockTags: userStockTags } });
+      expect(result).toEqual({ ok: true, data: { stockTags: userStockTags }, exportedAt: null });
     });
 
     it("同時有 stockTags 與 feedTags 時以 stockTags 為準", () => {
       const result = parse({ version: 1, stockTags: userStockTags, feedTags: [] });
-      expect(result).toEqual({ ok: true, data: { stockTags: userStockTags } });
+      expect(result).toEqual({ ok: true, data: { stockTags: userStockTags }, exportedAt: null });
     });
 
     it("數量等欄位是字串的物資（不會造成崩潰）", () => {
       const result = parse({ version: 1, stockList: [{ ...userStockList[0], count: "3" }] });
       expect(result.ok).toBe(true);
+    });
+  });
+
+  describe("盤點時間與匯出時間（ISSUE-012）", () => {
+    const TIME = "2026-10-01T04:00:00.000Z";
+
+    it("匯出的檔案可以原樣匯入", () => {
+      const file = createBackup({
+        setting: userSetting, household: userHousehold, stockList: userStockList, stockTags: userStockTags, lastInventoryConfirmedAt: TIME,
+      });
+      const { version: _version, exportedAt, ...data } = file;
+      expect(parse(file)).toEqual({ ok: true, data, exportedAt });
+    });
+
+    it("從未盤點（null）時沒有盤點時間", () => {
+      expect(parse({ version: 1, stockList: [], lastInventoryConfirmedAt: null })).toEqual({ ok: true, data: { stockList: [] }, exportedAt: null });
+    });
+
+    it("盤點時間無法辨識時拒絕", () => expectRejected({ ...validBackup, lastInventoryConfirmedAt: "xx" }, "盤點時間"));
+
+    it("匯出時間無法辨識時仍可匯入，視為沒有記錄", () => {
+      expect(parse({ ...validBackup, exportedAt: "xx" })).toMatchObject({ ok: true, exportedAt: null });
     });
   });
 

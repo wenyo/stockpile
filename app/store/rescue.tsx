@@ -14,6 +14,7 @@ type RescueContextType = {
   isHouseholdIncomplete: boolean; // 少算成員會讓天數偏高，補齊前不顯示天數
   rawRecords: RescueRecord[]; // 仍保留原始內容的紀錄
   resolveSections: (sections: RescueSection[]) => void;
+  restorePendingItems: (items: RescueItem[]) => void;
   deleteRaw: () => void;
 };
 
@@ -22,6 +23,7 @@ export const RescueContext = createContext<RescueContextType>({
   isHouseholdIncomplete: false,
   rawRecords: [],
   resolveSections: () => {},
+  restorePendingItems: () => {},
   deleteRaw: () => {},
 });
 
@@ -49,6 +51,14 @@ export function RescueProvider({ children }: { children: ReactNode }) {
       items: record.items.map((item) => (sections.includes(item.section) ? { ...item, resolved: true } : item)),
     }));
 
+  // 復原匯入時，把當時因匯入而略過的提醒加回來
+  const restorePendingItems = (items: RescueItem[]) => {
+    if (items.length === 0) return;
+    const next = [...readRescueRecords(), { createdAt: new Date().toISOString(), raw: null, items }];
+    writeRescueRecords(next);
+    setRecords(next);
+  };
+
   const deleteRaw = () => updateRecords((record) => ({ ...record, raw: null }));
 
   // Demo 使用範例資料，與使用者損壞的資料無關
@@ -60,7 +70,7 @@ export function RescueProvider({ children }: { children: ReactNode }) {
   const isHouseholdIncomplete = pendingItems.some((item) => item.section === "household");
 
   return (
-    <RescueContext.Provider value={{ pendingItems, isHouseholdIncomplete, rawRecords, resolveSections, deleteRaw }}>
+    <RescueContext.Provider value={{ pendingItems, isHouseholdIncomplete, rawRecords, resolveSections, restorePendingItems, deleteRaw }}>
       {children}
     </RescueContext.Provider>
   );

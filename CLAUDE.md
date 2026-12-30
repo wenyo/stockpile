@@ -61,7 +61,7 @@ Stockpile 是離線優先（local-first）的家庭防災物資管理 PWA：依�
 
 讀取前先呼叫 `app/utils/storageRescue.ts` 的 `repairStorage()`：損壞的原始內容另存到 `stockpile_rescue`，原位置換成可讀取的部分。單筆檢查規則與匯入備份共用 `app/utils/backup.ts`。新增 key 時要一併加入檢查。
 
-使用中的 key：`stockpile_rescue`、`stockList`、`stockpile_setting`、`stockpile_household`、`stockpile_stockTags`（舊名 `stockpile_feedTags`，啟動時會自動遷移）、`lastInventoryConfirmedAt`、`has-seen-tour`、`has-onboarded`（是否已完成新手流程，決定要不要顯示歡迎視窗；讀寫集中在 `app/utils/onboarding.ts`）。變更資料結構時須在 Provider 初始化階段加入向下相容的遷移邏輯（參考 `migrateTagsWithUnits`），因為使用者裝置上已有舊資料，也可能匯入舊版備份 JSON（`app/Setting/index.tsx` 的匯入／匯出）。
+使用中的 key：`stockpile_rescue`、`stockpile_importUndo`（匯入前的資料，見 `app/utils/importUndo.ts`）、`stockList`、`stockpile_setting`、`stockpile_household`、`stockpile_stockTags`（舊名 `stockpile_feedTags`，啟動時會自動遷移）、`lastInventoryConfirmedAt`、`has-seen-tour`、`has-onboarded`（是否已完成新手流程，決定要不要顯示歡迎視窗；讀寫集中在 `app/utils/onboarding.ts`）。變更資料結構時須在 Provider 初始化階段加入向下相容的遷移邏輯（參考 `migrateTagsWithUnits`），因為使用者裝置上已有舊資料，也可能匯入舊版備份 JSON（`app/Setting/index.tsx` 的匯入／匯出）。
 
 ### 計算核心：`app/hooks/useDashboardStats.ts`
 儀表板所有指標都集中在這支 hook，從兩個 Context 衍生計算：

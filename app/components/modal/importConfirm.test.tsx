@@ -1,10 +1,12 @@
 import { act, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ImportConfirmModal from "@/components/modal/importConfirm";
 import { StockListContext, StockListProvider, type StockListContextType } from "@/store/stockList";
 import { SettingContext, SettingProvider } from "@/store/setting";
+import ImportUndoCard from "@/components/importUndoCard";
+import { IMPORT_UNDO_KEY } from "@/utils/importUndo";
 import { RescueProvider } from "@/store/rescue";
 import { readRescueRecords } from "@/utils/storageRescue";
 import type { BackupData } from "@/utils/backup";
@@ -30,7 +32,7 @@ function Probe() {
 let container: HTMLDivElement;
 let root: Root;
 
-async function renderWithPending(data: BackupData) {
+async function renderWithPending(data: BackupData, exportedAt: string | null = null) {
   await act(async () => {
     root.render(
       <StockListProvider>
@@ -38,12 +40,13 @@ async function renderWithPending(data: BackupData) {
           <RescueProvider>
             <Probe />
             <ImportConfirmModal />
+            <ImportUndoCard />
           </RescueProvider>
         </SettingProvider>
       </StockListProvider>
     );
   });
-  await act(async () => latest.setting.setPendingImport({ fileName: "backup.json", data }));
+  await act(async () => latest.setting.setPendingImport({ fileName: "backup.json", data, exportedAt }));
 }
 
 async function clickButton(label: string) {
@@ -68,6 +71,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  vi.restoreAllMocks();
 });
 
 describe("匯入確認視窗（ISSUE-003）", () => {
@@ -88,6 +92,7 @@ describe("匯入確認視窗（ISSUE-003）", () => {
       "標籤1 個",
       "目標天數45 天",
       "輪替天數120 天",
+      "盤點時間沒有記錄，匯入後請重新確認庫存",
     ]);
   });
 
@@ -100,6 +105,7 @@ describe("匯入確認視窗（ISSUE-003）", () => {
       "標籤維持現有資料",
       "目標天數維持現有資料",
       "輪替天數維持現有資料",
+      "盤點時間沒有記錄，匯入後請重新確認庫存",
     ]);
   });
 
@@ -163,5 +169,105 @@ describe("匯入確認視窗（ISSUE-003）", () => {
 
     const items = readRescueRecords()[0].items;
     expect(items.map((item) => [item.section, item.resolved])).toEqual([["stockList", true], ["household", false]]);
+  });
+});
+
+describe("盤點時間、匯出時間與復原匯入（ISSUE-012）", () => {
+  const INVENTORY = "2026-10-01T04:00:00.000Z";
+  const currentStock = [{ ...userStockList[0], id: "current", name: "目前的罐頭" }];
+  const storeCurrent = () => {
+    localStorage.setItem("stockList", JSON.stringify(currentStock));
+    localStorage.setItem("stockpile_household", JSON.stringify(userHousehold));
+    localStorage.setItem("lastInventoryConfirmedAt", INVENTORY);
+  };
+
+  it("並列備份的匯出時間與目前資料的盤點時間", async () => {
+    storeCurrent();
+    await renderWithPending({ stockList: userStockList }, "2026-10-03T04:00:00.000Z");
+    expect(container.textContent).toContain("2026 年 10 月 3 日匯出");
+    expect(container.textContent).toContain("上次盤點：");
+  });
+
+  it("舊版備份沒有匯出時間、尚未盤點時明確說明", async () => {
+    await renderWithPending({ stockList: userStockList });
+    expect(container.textContent).toContain("沒有記錄匯出時間");
+    expect(container.textContent).toContain("尚未盤點");
+  });
+
+  it("匯入備份的盤點時間", async () => {
+    storeCurrent();
+    await renderWithPending({ stockList: userStockList, lastInventoryConfirmedAt: "2026-08-01T04:00:00.000Z" });
+    await clickButton("確認匯入");
+    expect(localStorage.getItem("lastInventoryConfirmedAt")).toBe("2026-08-01T04:00:00.000Z");
+  });
+
+  it("備份有物資但沒有盤點時間時清除，沒有物資時維持現有盤點時間", async () => {
+    storeCurrent();
+    await renderWithPending({ household: [] });
+    await clickButton("確認匯入");
+    expect(localStorage.getItem("lastInventoryConfirmedAt")).toBe(INVENTORY);
+
+    await act(async () => latest.setting.setPendingImport({ fileName: "b.json", data: { stockList: [] }, exportedAt: null }));
+    await clickButton("確認匯入");
+    expect(localStorage.getItem("lastInventoryConfirmedAt")).toBeNull();
+  });
+
+  it("確認復原後，所有區塊回到匯入前，且不能重複復原", async () => {
+    storeCurrent();
+    await renderWithPending({ setting: userSetting, household: [], stockList: userStockList, stockTags: userStockTags });
+    await clickButton("確認匯入");
+    expect(latest.stock.stockList).toEqual(userStockList);
+
+    await clickButton("復原匯入");
+    expect(latest.stock.stockList).toEqual(userStockList);
+    await clickButton("確定復原");
+
+    expect(JSON.parse(localStorage.getItem("stockList")!)).toEqual(currentStock);
+    expect(JSON.parse(localStorage.getItem("stockpile_household")!)).toEqual(userHousehold);
+    expect(JSON.parse(localStorage.getItem("stockpile_stockTags")!)).toEqual([]);
+    expect(latest.setting.setting).toEqual({ targetDays: 30, rotationDays: 90 });
+    expect(localStorage.getItem("lastInventoryConfirmedAt")).toBe(INVENTORY);
+    expect(localStorage.getItem(IMPORT_UNDO_KEY)).toBeNull();
+    await expect(clickButton("復原匯入")).rejects.toThrow();
+  });
+
+  it("重新載入後仍可復原", async () => {
+    storeCurrent();
+    await renderWithPending({ stockList: userStockList });
+    await clickButton("確認匯入");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await renderWithPending({ stockList: [] });
+    await clickButton("復原匯入");
+    await clickButton("確定復原");
+    expect(latest.stock.stockList).toEqual(currentStock);
+  });
+
+  it("復原時，因匯入而略過的損壞提醒會回來（ISSUE-023）", async () => {
+    localStorage.setItem("stockpile_household", "{oops");
+    await renderWithPending({ household: userHousehold });
+    await clickButton("確認匯入");
+    const pending = () => readRescueRecords().flatMap((r) => r.items.filter((i) => !i.resolved)).map((i) => i.section);
+    expect(pending()).toEqual([]);
+    await clickButton("復原匯入");
+    await clickButton("確定復原");
+    expect(pending()).toEqual(["household"]);
+  });
+
+  it("空間不足以保留目前資料時，先不匯入並提醒，再次確認才覆蓋", async () => {
+    storeCurrent();
+    await renderWithPending({ stockList: userStockList });
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key.startsWith(IMPORT_UNDO_KEY)) throw new Error("QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+    await clickButton("確認匯入");
+    expect(latest.stock.stockList).toEqual(currentStock);
+    expect(container.textContent).toContain("無法復原");
+
+    await clickButton("仍要匯入");
+    expect(latest.stock.stockList).toEqual(userStockList);
+    await expect(clickButton("復原匯入")).rejects.toThrow();
   });
 });

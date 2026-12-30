@@ -14,7 +14,9 @@ export type DemoExitMode = "clear" | "keepSample";
 export type StockListContextType = {
   today: number; // 今天的本地午夜時間戳，跨日時更新
   relativeTime: {timeFormat: string, status: string} | null;
+  lastInventoryConfirmedAt: Date | null;
   updateLastInventoryConfirmedAt: () => void;
+  replaceLastInventoryConfirmedAt: (date: Date | null) => void;
   isDemo: boolean;
   setIsDemo: (isDemo: boolean) => void;
   demoExitMode: DemoExitMode;
@@ -41,7 +43,9 @@ export type StockListContextType = {
 export const StockListContext = createContext<StockListContextType>({
   today: 0,
   relativeTime: {timeFormat: "", status: ""},
+  lastInventoryConfirmedAt: null,
   updateLastInventoryConfirmedAt: () => {},
+  replaceLastInventoryConfirmedAt: () => {},
   isDemo: false,
   setIsDemo: () => {},
   demoExitMode: "clear",
@@ -154,8 +158,11 @@ export function StockListProvider({ children }: { children: ReactNode }) {
 
   // save last inventory confirmed at
   useEffect(() => {
-    if (isInitialized && !isDemo && lastInventoryConfirmedAt) {
+    if (!isInitialized || isDemo) return;
+    if (lastInventoryConfirmedAt) {
       localStorage.setItem("lastInventoryConfirmedAt", lastInventoryConfirmedAt.toISOString());
+    } else {
+      localStorage.removeItem("lastInventoryConfirmedAt");
     }
   }, [lastInventoryConfirmedAt, isDemo]);
 
@@ -188,13 +195,15 @@ export function StockListProvider({ children }: { children: ReactNode }) {
 
   const replaceStockList = (newList: Stock[]) => setStockList(newList);
 
+  const replaceLastInventoryConfirmedAt = (date: Date | null) => setLastInventoryConfirmedAt(date);
+
   const markTourAsSeen = () => {
     setHasSeenTour(true);
     localStorage.setItem("has-seen-tour", "true");
   };
 
   return (
-    <StockListContext.Provider value={{ today, relativeTime, updateLastInventoryConfirmedAt, isDemo, setIsDemo, demoExitMode, isInitialized, deleteStock, setDeleteStock, stockList, showStockList, addStock, removeStock, updateStock, searchStock, editStock, setEditStock, startFromDemoData, startFromClearingData, hasSeenTour, markTourAsSeen, activeTab, setActiveTab, replaceStockList }}>
+    <StockListContext.Provider value={{ today, relativeTime, lastInventoryConfirmedAt, updateLastInventoryConfirmedAt, replaceLastInventoryConfirmedAt, isDemo, setIsDemo, demoExitMode, isInitialized, deleteStock, setDeleteStock, stockList, showStockList, addStock, removeStock, updateStock, searchStock, editStock, setEditStock, startFromDemoData, startFromClearingData, hasSeenTour, markTourAsSeen, activeTab, setActiveTab, replaceStockList }}>
       {children}
     </StockListContext.Provider>
   );

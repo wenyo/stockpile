@@ -9,16 +9,18 @@ import { StockListContext } from "@/store/stockList";
 import { ModalContext } from "@/store/modal";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import ImportUndoCard from "@/components/importUndoCard";
 import RescueCard from "@/components/rescueCard";
 import { DaysInput } from "@/components/daysInput";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { defaultSetting, type SettingConfig } from "@/utils/setting";
-import { BACKUP_VERSION, parseBackup } from "@/utils/backup";
+import { downloadJson } from "@/utils/download";
+import { createBackup, parseBackup } from "@/utils/backup";
 
 export default function SettingComponent() {
   const { setting, updateSetting, household, setEditHousehold, setDeleteHousehold, stockTags, setPendingImport } = useContext(SettingContext);
-  const { isDemo, stockList } = useContext(StockListContext);
+  const { isDemo, stockList, lastInventoryConfirmedAt } = useContext(StockListContext);
   const { openModal } = useContext(ModalContext);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -46,20 +48,14 @@ export default function SettingComponent() {
   };
 
   const handleExport = () => {
-    const data = {
-      version: BACKUP_VERSION,
+    if (!setting) return;
+    downloadJson("stockpile_backup", createBackup({
       setting,
       household,
       stockList,
       stockTags,
-    };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `stockpile_backup_${new Date().toISOString().split("T")[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+      lastInventoryConfirmedAt: lastInventoryConfirmedAt?.toISOString() ?? null,
+    }));
   };
 
   // 驗證通過才開啟確認視窗，實際覆蓋在 importConfirm 進行
@@ -75,7 +71,7 @@ export default function SettingComponent() {
         toast.error(result.message);
         return;
       }
-      setPendingImport({ fileName: file.name, data: result.data });
+      setPendingImport({ fileName: file.name, data: result.data, exportedAt: result.exportedAt });
       openModal(modalTypeConstant.IMPORT_CONFIRM);
     };
     reader.onerror = () => toast.error("資料匯入失敗：無法讀取檔案");
@@ -250,6 +246,7 @@ export default function SettingComponent() {
           {isDemo && (
             <p className="mt-3 text-sm text-muted-foreground">目前在 Demo 模式，請先退出 Demo 模式再匯入資料。</p>
           )}
+          <ImportUndoCard />
         </CardContent>
       </Card>
       <RescueCard />

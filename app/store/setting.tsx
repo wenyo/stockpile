@@ -5,6 +5,7 @@ import { type Tag, type Stock } from "@/interfaces/stock";
 import { sampleHouseholdData, sampleFeedTags } from "@/constant/sampleData";
 import { StockListContext } from "@/store/stockList";
 import type { BackupData } from "@/utils/backup";
+import { readImportUndo, type ImportUndo } from "@/utils/importUndo";
 import { repairStorage } from "@/utils/storageRescue";
 import { defaultSetting, normalizeSetting, type SettingConfig } from "@/utils/setting";
 
@@ -12,6 +13,7 @@ import { defaultSetting, normalizeSetting, type SettingConfig } from "@/utils/se
 export type PendingImport = {
   fileName: string;
   data: BackupData;
+  exportedAt: string | null;
 };
 
 type SettingContextType = {
@@ -32,6 +34,8 @@ type SettingContextType = {
   replaceStockTags: (newTags:Tag[]) => void;
   pendingImport: PendingImport | null;
   setPendingImport: (pending: PendingImport | null) => void;
+  importUndo: ImportUndo | null;
+  setImportUndo: (undo: ImportUndo | null) => void;
 };
 
 export function migrateTagsWithUnits(
@@ -100,6 +104,8 @@ export const SettingContext = createContext<SettingContextType>({
   replaceStockTags: () => {},
   pendingImport: null,
   setPendingImport: () => {},
+  importUndo: null,
+  setImportUndo: () => {},
 });
 
 export function SettingProvider({ children }: { children: ReactNode }) {
@@ -109,6 +115,7 @@ export function SettingProvider({ children }: { children: ReactNode }) {
   const [editHousehold, setEditHousehold] = useState<HouseholdMember | null>(null);
   const [deleteHousehold, setDeleteHousehold] = useState<HouseholdMember | null>(null);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+  const [importUndo, setImportUndo] = useState<ImportUndo | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
 
   const { isDemo, demoExitMode } = useContext(StockListContext);
@@ -161,6 +168,7 @@ export function SettingProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("stockpile_stockTags", JSON.stringify(migratedTags));
     }
     setFeedTags(migratedTags);
+    setImportUndo(readImportUndo());
 
     setIsInitialized(true);
   }, []);
@@ -233,7 +241,7 @@ export function SettingProvider({ children }: { children: ReactNode }) {
   const replaceStockTags = (newTags:Tag[]) => setFeedTags(newTags);
 
   return (
-    <SettingContext.Provider value={{ setting, updateSetting, household, updateHousehold, addHousehold, removeHousehold, editHousehold, setEditHousehold, deleteHousehold, setDeleteHousehold, stockTags, addStockTag, replaceSetting, replaceHousehold, replaceStockTags, pendingImport, setPendingImport }}>
+    <SettingContext.Provider value={{ setting, updateSetting, household, updateHousehold, addHousehold, removeHousehold, editHousehold, setEditHousehold, deleteHousehold, setDeleteHousehold, stockTags, addStockTag, replaceSetting, replaceHousehold, replaceStockTags, pendingImport, setPendingImport, importUndo, setImportUndo }}>
       {children}
     </SettingContext.Provider>
   );

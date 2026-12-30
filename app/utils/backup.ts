@@ -13,10 +13,22 @@ export type BackupData = {
   household?: HouseholdMember[];
   stockList?: Stock[];
   stockTags?: Tag[];
+  lastInventoryConfirmedAt?: string;
 };
 
+// 匯出的完整內容，也用來保留匯入前的資料
+export type BackupFile = Required<Omit<BackupData, "lastInventoryConfirmedAt">> & {
+  version: number;
+  exportedAt: string;
+  lastInventoryConfirmedAt: string | null;
+};
+
+export function createBackup(data: Omit<BackupFile, "version" | "exportedAt">): BackupFile {
+  return { version: BACKUP_VERSION, exportedAt: new Date().toISOString(), ...data };
+}
+
 export type BackupParseResult =
-  | { ok: true; data: BackupData }
+  | { ok: true; data: BackupData; exportedAt: string | null } // 舊版備份沒有匯出時間
   | { ok: false; message: string };
 
 export const NEWER_VERSION_MESSAGE =
@@ -30,6 +42,10 @@ export function isDict(value: unknown): value is Dict {
 
 function isNil(value: unknown): value is null | undefined {
   return value === null || value === undefined;
+}
+
+function isDateString(value: unknown): value is string {
+  return typeof value === "string" && !Number.isNaN(new Date(value).getTime());
 }
 
 // 巢狀物件或陣列被當成文字算繪時會讓 React 崩潰
@@ -122,7 +138,8 @@ export function parseBackup(text: string): BackupParseResult {
     (isNil(raw.setting) ? null : findSettingError(raw.setting)) ??
     (isNil(raw.household) ? null : validateList(raw.household, "家庭成員", findHouseholdError)) ??
     (isNil(raw.stockList) ? null : validateList(raw.stockList, "物資", findStockError)) ??
-    (isNil(rawTags) ? null : validateList(rawTags, "標籤", findTagError));
+    (isNil(rawTags) ? null : validateList(rawTags, "標籤", findTagError)) ??
+    (isNil(raw.lastInventoryConfirmedAt) || isDateString(raw.lastInventoryConfirmedAt) ? null : "盤點時間的格式不正確");
   if (error) return fail(error);
 
   const data: BackupData = {};
@@ -130,5 +147,6 @@ export function parseBackup(text: string): BackupParseResult {
   if (!isNil(raw.household)) data.household = raw.household as HouseholdMember[];
   if (!isNil(raw.stockList)) data.stockList = raw.stockList as Stock[];
   if (!isNil(rawTags)) data.stockTags = rawTags as Tag[];
-  return { ok: true, data };
+  if (isDateString(raw.lastInventoryConfirmedAt)) data.lastInventoryConfirmedAt = raw.lastInventoryConfirmedAt;
+  return { ok: true, data, exportedAt: isDateString(raw.exportedAt) ? raw.exportedAt : null };
 }

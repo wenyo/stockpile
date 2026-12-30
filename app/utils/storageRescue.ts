@@ -103,7 +103,7 @@ const CHECKED_KEYS = ["stockList", "stockpile_household", "stockpile_stockTags",
 // 錯誤頁下載用；同網域可能有其他網站的資料，只取本 App 的 key
 export function readRawStorage(): Record<string, string> {
   return Object.fromEntries(
-    [...CHECKED_KEYS, RESCUE_KEY].flatMap((key) => {
+    [...CHECKED_KEYS, RESCUE_KEY, "stockpile_importUndo"].flatMap((key) => {
       const raw = localStorage.getItem(key);
       return raw === null ? [] : [[key, raw]];
     })
