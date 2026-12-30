@@ -17,9 +17,21 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+type FieldErrors = { name?: string; type?: string };
+
+// 其他缺漏可先存，由儀表板的「待補資料」提醒
+function findErrors(stock: Stock): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!stock.name?.trim()) errors.name = "請填寫名稱";
+  if (!stock.type) errors.type = "請選擇分類";
+  return errors;
+}
+
 export default function CreateModal() {
   const { addStock, updateStock, editStock, setEditStock, stockList, activeTab } = useContext(StockListContext);
   const [newStock, setNewStock] = useState<Stock>(() => editStock || initialStock);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const errors = hasSubmitted ? findErrors(newStock) : {};
   const { stockTags, household, setting } = useContext(SettingContext);
   const { closeModal } = useContext(ModalContext);
   const targetDays = setting?.targetDays || 30;
@@ -82,7 +94,14 @@ export default function CreateModal() {
   };
 
   const handleEditStock = () => {
-    const stockToAdd = { ...newStock, id: newStock.id || Date.now().toString() };
+    const firstError = Object.keys(findErrors(newStock))[0];
+    if (firstError) {
+      setHasSubmitted(true);
+      document.getElementById(firstError)?.focus();
+      return;
+    }
+
+    const stockToAdd = { ...newStock, name: newStock.name.trim(), id: newStock.id || Date.now().toString() };
 
     if (newStock.id) {
       const oldStock = stockList.find(s => s.id === newStock.id);
@@ -149,14 +168,15 @@ export default function CreateModal() {
         <div className="bg-background flex-1 overflow-y-auto p-4 md:p-6">
           <ul className="grid grid-cols-2 gap-x-3 md:gap-x-6 gap-y-3 md:gap-y-4">
             {checkIsAble('name') && <li className="flex flex-col gap-1.5 col-span-2">
-              <label htmlFor="name" className="text-sm font-semibold text-muted-foreground">{stockFieldLabel.name}{checkIsRequired("name")}</label>
-              <Input type="text" id="name" value={newStock.name ?? ""} onChange={handleInputChange} className="h-10 border-border/60" placeholder="e.g. 礦泉水, 止痛藥..." />
+              <label htmlFor="name" className="text-sm font-semibold text-muted-foreground">{stockFieldLabel.name}{requiredDom}</label>
+              <Input type="text" id="name" value={newStock.name ?? ""} onChange={handleInputChange} className="h-10 border-border/60" placeholder="e.g. 礦泉水, 止痛藥..." aria-invalid={!!errors.name} aria-describedby={errors.name && "name-error"} />
+              {errors.name && <p id="name-error" role="alert" className="text-sm text-danger">{errors.name}</p>}
             </li>}
 
             <li className="flex flex-col gap-1.5">
               <label htmlFor="type" className="text-sm font-semibold text-muted-foreground">{stockFieldLabel.type}{requiredDom}</label>
               <Select value={newStock.type} onValueChange={(value) => handleInputChange({ target: { id: 'type', value } } as React.ChangeEvent<HTMLInputElement | HTMLSelectElement>)}>
-                <SelectTrigger className="h-10 border-border/60">
+                <SelectTrigger id="type" className="h-10 border-border/60" aria-invalid={!!errors.type} aria-describedby={errors.type && "type-error"}>
                   <SelectValue placeholder="選擇分類..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -165,6 +185,7 @@ export default function CreateModal() {
                   ))}
                 </SelectContent>
               </Select>
+              {errors.type && <p id="type-error" role="alert" className="text-sm text-danger">{errors.type}</p>}
             </li>
 
             {isTagRequired && (
