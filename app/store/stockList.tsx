@@ -1,9 +1,8 @@
 import { createContext, useState, useEffect, useCallback, type ReactNode, useMemo } from "react";
 import type { Stock } from "@/interfaces/stock";
 import { sampleStockData } from "@/constant/sampleData";
-import { normalizeStock } from "@/utils/stock";
+import { matchesSearch, normalizeStock } from "@/utils/stock";
 
-const checkStockIsEmpty = (obj: Stock) => Object.values(obj).every(value => !value)
 const rtf1 = new Intl.RelativeTimeFormat("zh-TW", { style: "short" });
 
 // 退出 Demo 模式時，設定與家庭成員要清空（clear）或保留範例資料（keepSample）
@@ -69,7 +68,6 @@ export function StockListProvider({ children }: { children: ReactNode }) {
   const [deleteStock, setDeleteStock] = useState<Stock | null>(null);
   const [editStock, setEditStock] = useState<Stock | null>(null);
   const [stockList, setStockList] = useState<Stock[]>([]);
-  const [showStockList, setShowStockList] = useState<string[]>([]);
   const [searchParams, setSearchParams] = useState<Stock | null>(null);
   const [activeTab, setActiveTab] = useState("priority");
   const [hasSeenTour, setHasSeenTour] = useState(false);
@@ -154,26 +152,11 @@ export function StockListProvider({ children }: { children: ReactNode }) {
     }
   }, [lastInventoryConfirmedAt, isDemo]);
 
-  // search
-  useEffect(() => {
-    if (!searchParams) {
-      setShowStockList(stockList.map(item => item.id)); 
-      return;
-    }
-    
-    setShowStockList(stockList.filter((item) => {
-      if (checkStockIsEmpty(searchParams)) return true;     
-
-      return (searchParams.name ? item.name.includes(searchParams.name) : true) &&
-      (searchParams.type && (searchParams.type as string) !== "all" ? item.type === searchParams.type : true) &&
-      (searchParams.unit && (searchParams.unit as string) !== "all" ? item.unit === searchParams.unit : true) &&
-      (searchParams.count && item.count ? Number(item.count) <= Number(searchParams.count) : true) &&
-      (searchParams.expirationDate && item.expirationDate ? new Date(item.expirationDate) <= new Date(searchParams.expirationDate) : true) &&
-      (searchParams.purchaseDate && item.purchaseDate ? new Date(item.purchaseDate) <= new Date(searchParams.purchaseDate) : true) &&
-      (searchParams.feedTagId && (searchParams.feedTagId as string) !== "all" ? (item.feedTagId === searchParams.feedTagId || item.medicineTagId === searchParams.feedTagId) : true) 
-    }).map(item => item.id));
-  }, [stockList, searchParams]);
-
+  // 符合搜尋條件的物資 id
+  const showStockList = useMemo(
+    () => stockList.filter((item) => !searchParams || matchesSearch(item, searchParams)).map((item) => item.id),
+    [stockList, searchParams],
+  );
 
   const relativeTime = useMemo(() => {
     let result = {timeFormat: "", status: ""};

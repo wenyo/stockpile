@@ -23,6 +23,25 @@ export function normalizeStock(stock: Stock): Stock {
   return stock.type === "medicine" ? { ...stock, count: 1, unit: "piece" } : stock;
 }
 
+// 未填或選「全部」的條件不篩選；數量與日期為上限，物資未填該欄位時仍會顯示
+export function matchesSearch(stock: Stock, params: Stock): boolean {
+  const name = params.name?.trim().toLowerCase();
+  const matchesOption = (selected: string | undefined, ...values: (string | undefined)[]) =>
+    !selected || selected === "all" || values.includes(selected);
+  const isOnOrBefore = (date: string | undefined, limit: string | undefined) =>
+    !limit || !date || new Date(date) <= new Date(limit);
+
+  return (
+    (!name || stock.name.toLowerCase().includes(name)) &&
+    matchesOption(params.type, stock.type) &&
+    matchesOption(params.unit, stock.unit) &&
+    matchesOption(params.feedTagId, stock.feedTagId, stock.medicineTagId) &&
+    (!params.count || !stock.count || Number(stock.count) <= Number(params.count)) &&
+    isOnOrBefore(stock.expirationDate, params.expirationDate) &&
+    isOnOrBefore(stock.purchaseDate, params.purchaseDate)
+  );
+}
+
 export function getStockStatus(stock: Stock): StockStatus {
   const expired = isExpired(stock);
   const isExpiringSoon = !expired && isWithinWarningPeriod(stock.expirationDate);
