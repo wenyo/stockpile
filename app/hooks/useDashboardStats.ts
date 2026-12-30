@@ -4,7 +4,7 @@ import type { HouseholdMember } from "@/interfaces/family";
 import { stockType, notRequiredType } from "@/constant/stock";
 import { StockListContext } from "@/store/stockList";
 import { SettingContext } from "@/store/setting";
-import { isExpired } from "@/utils/stock";
+import { getExpiryStatus, isExpired } from "@/utils/stock";
 
 export type TagStats = {
   dailyNeed: number;
@@ -308,27 +308,15 @@ export function useDashboardStats() {
     return currentSetting.targetDays - survivalWaterDays < 0 ? 0 : currentSetting.targetDays - survivalWaterDays;
   }, [currentSetting.targetDays, survivalWaterDays]);
 
-  // 在輪替天數內的物資
+  // 需要輪替（介於目標天數與輪替天數之間）
   const withinRotationDaysStock = useMemo(() => {
-    return stockList.filter((stock) => {
-      if (!stock.expirationDate) return false;
-      const today = new Date();
-      const expirationDate = new Date(stock.expirationDate);
-      const days = Math.floor((expirationDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-      return days <= currentSetting.rotationDays && days > currentSetting.targetDays;
-    });
-  }, [stockList, currentSetting.rotationDays, currentSetting.targetDays]);
+    return stockList.filter((stock) => getExpiryStatus(stock, currentSetting, now) === "rotation");
+  }, [stockList, currentSetting.rotationDays, currentSetting.targetDays, now]);
 
-  // 即將到期物資
+  // 即將到期物資（含當天到期）
   const expiringSoonStock = useMemo(() => {
-    return stockList.filter((stock) => {
-      if (!stock.expirationDate) return false;
-      const today = new Date();
-      const expirationDate = new Date(stock.expirationDate);
-      const days = Math.floor((expirationDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-      return days <= currentSetting.targetDays && days > 0;
-    });
-  }, [stockList, currentSetting.targetDays]);
+    return stockList.filter((stock) => getExpiryStatus(stock, currentSetting, now) === "expiringSoon");
+  }, [stockList, currentSetting.rotationDays, currentSetting.targetDays, now]);
 
   // 缺少資訊物資
   const missingInfoStock: MissingInfoItem[] = useMemo(() => {

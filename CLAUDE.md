@@ -64,7 +64,7 @@ Stockpile 是離線優先（local-first）的家庭防災物資管理 PWA：依�
 儀表板所有指標都集中在這支 hook，從兩個 Context 衍生計算：
 - 食物天數 = Σ(`count` × `totalCalories`) ÷ 家庭每日 `dailyKcalNeed` 總和。
 - 飲水 = `water` 類物資的 `count` × `volume`，需求包含成員 `dailyMlWater` 加上 `feedPortions` 的沖泡用水（依 `frequencyType` 換算成每日量）。
-- 到期分類：已過期／即將到期（≤ `targetDays`）／需輪替（介於 `targetDays` 與 `rotationDays` 之間）。
+- 到期分類（`getExpiryStatus`）：已過期／即將到期（含當天，≤ `targetDays`）／需輪替（介於 `targetDays` 與 `rotationDays` 之間）。
 - 資料缺漏：依 `app/interfaces/stock.ts` 的 `REQUIRED_FIELDS`（依物資類別）檢查。
 - 特殊需求（嬰幼兒、寵物、藥品）：透過**標籤**把成員需求（`feedPortions[].feedTagId`、`medicineNeeds[].medicineTagId`）和物資（`Stock.feedTagId` / `medicineTagId`）對應起來，逐一計算每個標籤可支撐的天數，並以最少的那一項作為瓶頸。
 
@@ -72,7 +72,7 @@ Stockpile 是離線優先（local-first）的家庭防災物資管理 PWA：依�
 - 物資類別在 `app/constant/stock.tsx` 的 `stockType`：`tagAllowedType`（嬰幼兒主食、寵物主食、藥品）可綁定標籤並列入生存計算；`notRequiredType` 不列入計算。
 - 藥品（`medicine`）在新增或更新時，`count` 會被強制設為 1、`unit` 設為 `piece`，實際數量記在 `volume`，單位記在 `volumeUnit`，而且單位由標籤決定並鎖定。修改標籤單位時，要同步更新使用該標籤的成員需求與庫存。
 - 成員身分（`adult` / `child` / `infant` / `pet`）各有不同必填欄位，定義在 `app/interfaces/family.tsx` 的 `REQUIRED_FIELDS`。
-- 清單排序與狀態判斷在 `app/utils/stock.ts`：已過期 > 即將到期（`WARNING_DAYS`）> 庫存偏低（`WARNING_COUNT`）。
+- 到期與狀態判斷集中在 `app/utils/stock.ts`，儀表板與清單頁共用：以本地日期比較，到期當天算「即將到期」，隔天才算已過期；庫存偏低以 `WARNING_COUNT` 判斷。
 - 示範資料在 `app/constant/sampleData.tsx`，資料結構變更時也要一併更新。
 
 ## 建置與部署

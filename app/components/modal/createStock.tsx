@@ -20,8 +20,9 @@ import {
 export default function CreateModal() {
   const { addStock, updateStock, editStock, setEditStock, stockList, activeTab } = useContext(StockListContext);
   const [newStock, setNewStock] = useState<Stock>(() => editStock || initialStock);
-  const { stockTags, household } = useContext(SettingContext);
+  const { stockTags, household, setting } = useContext(SettingContext);
   const { closeModal } = useContext(ModalContext);
+  const targetDays = setting?.targetDays || 30;
   const isMedicine = newStock.type === 'medicine';
   const stockVolumeUnits = isMedicine ? medicineUnit : volumeUnit;
   const idName = isMedicine ? 'medicineTagId' : 'feedTagId';
@@ -85,8 +86,8 @@ export default function CreateModal() {
 
     if (newStock.id) {
       const oldStock = stockList.find(s => s.id === newStock.id);
-      const oldStatus = oldStock ? getStockStatus(oldStock) : null;
-      const newStatus = getStockStatus(stockToAdd);
+      const oldStatus = oldStock ? getStockStatus(oldStock, targetDays) : null;
+      const newStatus = getStockStatus(stockToAdd, targetDays);
 
       const oldWasPriority = oldStatus?.isExpired || oldStatus?.isExpiringSoon || oldStatus?.isLowStock;
       const newIsPriority = newStatus.isExpired || newStatus.isExpiringSoon || newStatus.isLowStock;

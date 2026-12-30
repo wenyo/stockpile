@@ -187,3 +187,23 @@ describe("資源瓶頸分析的呈現（ISSUE-004）", () => {
     expect(text).toContain("建議優先補充。");
   });
 });
+
+describe("到期分類（ISSUE-010）", () => {
+  it("今天到期的物資計入天數，並列為即將到期", async () => {
+    const today = { ...stockList.find((s) => s.id === "food_valid")!, expirationDate: "2026-11-18" };
+    await render({ stockList: [today], household });
+
+    expect(stats.survivalFoodDays).toBe(8);
+    expect(stats.expiringSoonStock.map((s) => s.id)).toEqual(["food_valid"]);
+    expect(stats.expiredStock).toEqual([]);
+  });
+
+  it("每筆物資只會落在一種分類", async () => {
+    const dates = ["2026-11-17", "2026-11-18", "2026-12-18", "2026-12-19", "2027-02-16", "2027-02-17"];
+    await render({ stockList: dates.map((expirationDate, i) => ({ ...stockList[0], id: String(i), expirationDate })), household });
+
+    expect(stats.expiredStock.map((s) => s.id)).toEqual(["0"]);
+    expect(stats.expiringSoonStock.map((s) => s.id)).toEqual(["1", "2"]);
+    expect(stats.withinRotationDaysStock.map((s) => s.id)).toEqual(["3", "4"]);
+  });
+});

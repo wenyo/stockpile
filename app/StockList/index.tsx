@@ -16,14 +16,15 @@ import { getStockStatus } from "@/utils/stock";
 export default function Index() {
   const { relativeTime, stockList, showStockList, setDeleteStock, setEditStock, activeTab, setActiveTab } = useContext(StockListContext);
   const { openModal } = useContext(ModalContext);
-  const { stockTags } = useContext(SettingContext);
+  const { stockTags, setting } = useContext(SettingContext);
+  const targetDays = setting?.targetDays || 30;
 
   const visibleStockList = stockList
     .filter((item) => showStockList.includes(item.id))
     .sort((a,b) => Number(b.id) - Number(a.id));
 
   const priorityItems = visibleStockList.filter((item) => {
-    const { isExpired, isExpiringSoon } = getStockStatus(item);
+    const { isExpired, isExpiringSoon } = getStockStatus(item, targetDays);
     return isExpired || isExpiringSoon;
   });
 
@@ -90,6 +91,7 @@ export default function Index() {
               key={stock.id}
               stock={stock}
               tag={tag}
+              targetDays={targetDays}
               onEdit={() => { setEditStock(stock); openModal(modalTypeConstant.STOCK); }}
               onDelete={() => { setDeleteStock(stock); openModal(modalTypeConstant.DELETE_CHECK); }}
             />
@@ -99,7 +101,7 @@ export default function Index() {
 
       <ul className="hidden md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
         {displayList.map((stock) => {
-          const { isExpired, isExpiringSoon, isLowStock } = getStockStatus(stock);
+          const { isExpired, isExpiringSoon, isLowStock } = getStockStatus(stock, targetDays);
           const feedTag = stock.feedTagId ? stockTags.find(t => t.id === stock.feedTagId) : null;
           const medicineTag = stock.medicineTagId ? stockTags.find(t => t.id === stock.medicineTagId) : null;
 
@@ -201,13 +203,14 @@ export default function Index() {
 type MobileStockRowProps = {
   stock: Stock;
   tag?: { id: string; label: string };
+  targetDays: number;
   onEdit: () => void;
   onDelete: () => void;
 };
 
-function MobileStockRow({ stock, tag, onEdit, onDelete }: MobileStockRowProps) {
+function MobileStockRow({ stock, tag, targetDays, onEdit, onDelete }: MobileStockRowProps) {
   const [expanded, setExpanded] = useState(false);
-  const { isExpired, isExpiringSoon, isLowStock } = getStockStatus(stock);
+  const { isExpired, isExpiringSoon, isLowStock } = getStockStatus(stock, targetDays);
   const statusColor = isExpired ? "bg-danger" : isExpiringSoon || isLowStock ? "bg-warning" : "bg-transparent";
 
   return (
