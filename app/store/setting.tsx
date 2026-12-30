@@ -122,11 +122,7 @@ export function SettingProvider({ children }: { children: ReactNode }) {
   const { isDemo, demoExitMode } = useContext(StockListContext);
 
   // init
-  useEffect(() => {    
-    if(isDemo) {
-      return;
-    }
-
+  useEffect(() => {
     const localStorageSetting = localStorage.getItem("stockpile_setting");
     if (localStorageSetting) {
       setSetting(JSON.parse(localStorageSetting));

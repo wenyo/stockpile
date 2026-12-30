@@ -1,6 +1,7 @@
 import { createContext, useState, useEffect, useCallback, type ReactNode, useMemo } from "react";
 import type { Stock } from "@/interfaces/stock";
 import { sampleStockData } from "@/constant/sampleData";
+import { normalizeStock } from "@/utils/stock";
 
 const checkStockIsEmpty = (obj: Stock) => Object.values(obj).every(value => !value)
 const rtf1 = new Intl.RelativeTimeFormat("zh-TW", { style: "short" });
@@ -78,12 +79,7 @@ export function StockListProvider({ children }: { children: ReactNode }) {
   }
 
   const addStock = (stock: Stock) => {
-    const newStock = {...stock, updatedAt: new Date().toISOString()};
-    // medicine will be count as 1 and unit as piece when created
-    if (newStock.type === 'medicine') {
-      newStock.count = 1;
-      newStock.unit = 'piece';
-    }
+    const newStock = normalizeStock({...stock, updatedAt: new Date().toISOString()});
     setStockList((prev) => [...prev, newStock]);
   };
 
@@ -92,11 +88,7 @@ export function StockListProvider({ children }: { children: ReactNode }) {
   };
 
   const updateStock = (id: string, updatedStock: Stock) => {
-    const newStock = {...updatedStock, updatedAt: new Date().toISOString()};
-    if (newStock.type === 'medicine') {
-      newStock.count = 1;
-      newStock.unit = 'piece';
-    }
+    const newStock = normalizeStock({...updatedStock, updatedAt: new Date().toISOString()});
     setStockList((prev) =>
       prev.map((item) => (item.id === id ? newStock : item))
     );
@@ -134,10 +126,6 @@ export function StockListProvider({ children }: { children: ReactNode }) {
     const stored = localStorage.getItem("has-seen-tour");
     if (stored === "true") {
       setHasSeenTour(true);
-    }
-
-    if(isDemo) {
-      return;
     }
 
     const localStorageLastInventoryConfirmedAt = localStorage.getItem("lastInventoryConfirmedAt");

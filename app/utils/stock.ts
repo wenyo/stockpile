@@ -18,6 +18,11 @@ export function isExpired(stock: Pick<Stock, "expirationDate">, now: number = Da
   return !!stock.expirationDate && new Date(stock.expirationDate).getTime() < now;
 }
 
+// 藥品的實際數量記在 volume，件數固定為 1 件
+export function normalizeStock(stock: Stock): Stock {
+  return stock.type === "medicine" ? { ...stock, count: 1, unit: "piece" } : stock;
+}
+
 export function getStockStatus(stock: Stock): StockStatus {
   const expired = isExpired(stock);
   const isExpiringSoon = !expired && isWithinWarningPeriod(stock.expirationDate);
