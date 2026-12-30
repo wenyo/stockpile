@@ -4,6 +4,7 @@ import type { HouseholdMember } from "@/interfaces/family";
 import { stockType, notRequiredType } from "@/constant/stock";
 import { StockListContext } from "@/store/stockList";
 import { SettingContext } from "@/store/setting";
+import { RescueContext } from "@/store/rescue";
 import { getExpiryStatus, isExpired } from "@/utils/stock";
 
 export type TagStats = {
@@ -245,6 +246,7 @@ export function countExcludedExpired(params: {
 }
 
 export function useDashboardStats() {
+  const { isHouseholdIncomplete } = useContext(RescueContext);
   const { stockList, today: now } = useContext(StockListContext);
   const { household, setting, stockTags } = useContext(SettingContext);
 
@@ -389,8 +391,9 @@ export function useDashboardStats() {
 
   const unsetNeeds = useMemo(() => findUnsetNeeds(household), [household]);
 
-  // 整體天數：五大維度取最小值，未設定需求的不列入；全部未設定時為 null
+  // 整體天數：五大維度取最小值，未設定需求的不列入；全部未設定，或成員資料損壞尚未補齊時為 null
   const survivalDays = useMemo(() => {
+    if (isHouseholdIncomplete) return null;
     const days = [
       survivalFoodDays,
       survivalWaterDays,
@@ -399,7 +402,7 @@ export function useDashboardStats() {
       specialNeedsStatus.medicine?.days,
     ].filter((d): d is number => typeof d === "number");
     return days.length > 0 ? Math.min(...days) : null;
-  }, [survivalFoodDays, survivalWaterDays, specialNeedsStatus]);
+  }, [survivalFoodDays, survivalWaterDays, specialNeedsStatus, isHouseholdIncomplete]);
 
   // 達成率不設上限；無條件捨去，避免未達標卻顯示 100%（先乘後除以避開浮點數誤差）
   const progressPercent = useMemo(() => {
@@ -417,6 +420,7 @@ export function useDashboardStats() {
     remainingCalories,
     // day
     survivalDays,
+    isHouseholdIncomplete,
     unsetNeeds,
     survivalFoodDays,
     foodGapDays,

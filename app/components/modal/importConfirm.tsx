@@ -3,6 +3,7 @@ import { useContext } from "react";
 import { toast } from "sonner";
 import { StockListContext } from "@/store/stockList";
 import { SettingContext, migrateTagsWithUnits } from "@/store/setting";
+import { RescueContext } from "@/store/rescue";
 import { ModalContext } from "@/store/modal";
 import { Button } from "@/components/ui/button";
 import { normalizeSetting } from "@/utils/setting";
@@ -14,6 +15,8 @@ export default function ImportConfirmModal() {
   const { closeModal } = useContext(ModalContext);
   const { replaceStockList } = useContext(StockListContext);
   const { pendingImport, setPendingImport, replaceSetting, replaceHousehold, replaceStockTags } = useContext(SettingContext);
+
+  const { resolveSections } = useContext(RescueContext);
 
   const data = pendingImport?.data;
   // 顯示匯入後實際生效的天數
@@ -48,6 +51,7 @@ export default function ImportConfirmModal() {
       );
       replaceStockTags(migratedTags);
     }
+    resolveSections((["setting", "household", "stockList", "stockTags"] as const).filter((section) => data[section]));
     markOnboarded();
     toast.success("資料匯入成功");
     setPendingImport(null);

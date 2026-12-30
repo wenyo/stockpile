@@ -12,3 +12,9 @@ export function localDaysBetween(from: number, to: number): number {
   };
   return (toUtcMidnight(to) - toUtcMidnight(from)) / DAY_MS;
 }
+
+// 本地日期 YYYY-MM-DD
+export function toLocalDateString(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}

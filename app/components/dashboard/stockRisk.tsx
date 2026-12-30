@@ -39,7 +39,7 @@ const typeIconMap: Record<string, React.ReactNode> = {
 const getIcon = (type: string) => typeIconMap[type] || <PackageOpen strokeWidth={1.8} size={18} />;
 
 export default function StockRisk() {
-  const { missingTypeStock, survivalFoodDays, survivalWaterDays, foodExpired, waterExpired, specialNeedsStatus, setting, unsetNeeds } = useDashboardStats();
+  const { missingTypeStock, survivalFoodDays, survivalWaterDays, foodExpired, waterExpired, specialNeedsStatus, setting, unsetNeeds, isHouseholdIncomplete } = useDashboardStats();
 
   const targetDays = setting?.targetDays || 30;
 
@@ -167,6 +167,10 @@ export default function StockRisk() {
         </CardHeader>
 
         <CardContent className="p-4 sm:p-5 pt-4 flex flex-col gap-4">
+          {isHouseholdIncomplete ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">家庭成員資料不完整，補齊並確認後才會顯示各項天數。</p>
+          ) : (
+          <>
           {/* 家庭最短板精煉 Banner */}
           {bottleneck && (
             <div
@@ -332,6 +336,8 @@ export default function StockRisk() {
               </div>
             )}
           </div>
+          </>
+          )}
         </CardContent>
       </Card>
 

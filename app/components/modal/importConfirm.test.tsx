@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import ImportConfirmModal from "@/components/modal/importConfirm";
 import { StockListContext, StockListProvider, type StockListContextType } from "@/store/stockList";
 import { SettingContext, SettingProvider } from "@/store/setting";
+import { RescueProvider } from "@/store/rescue";
+import { readRescueRecords } from "@/utils/storageRescue";
 import type { BackupData } from "@/utils/backup";
 import { userHousehold, userSetting, userStockList, userStockTags } from "../../../test/fixtures/userData";
 
@@ -33,8 +35,10 @@ async function renderWithPending(data: BackupData) {
     root.render(
       <StockListProvider>
         <SettingProvider>
-          <Probe />
-          <ImportConfirmModal />
+          <RescueProvider>
+            <Probe />
+            <ImportConfirmModal />
+          </RescueProvider>
         </SettingProvider>
       </StockListProvider>
     );
@@ -148,5 +152,16 @@ describe("匯入確認視窗（ISSUE-003）", () => {
     await clickButton("確認匯入");
 
     expect(latest.setting.stockTags).toEqual([{ ...tagWithoutUnit, unit: "g" }]);
+  });
+
+  it("只有備份包含的區塊視為已補齊（ISSUE-023）", async () => {
+    localStorage.setItem("stockList", "{oops");
+    localStorage.setItem("stockpile_household", "{oops");
+    await renderWithPending({ stockList: userStockList });
+
+    await clickButton("確認匯入");
+
+    const items = readRescueRecords()[0].items;
+    expect(items.map((item) => [item.section, item.resolved])).toEqual([["stockList", true], ["household", false]]);
   });
 });

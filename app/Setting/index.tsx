@@ -9,6 +9,7 @@ import { StockListContext } from "@/store/stockList";
 import { ModalContext } from "@/store/modal";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import RescueCard from "@/components/rescueCard";
 import { DaysInput } from "@/components/daysInput";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -251,6 +252,7 @@ export default function SettingComponent() {
           )}
         </CardContent>
       </Card>
+      <RescueCard />
     </div>
   );
 }

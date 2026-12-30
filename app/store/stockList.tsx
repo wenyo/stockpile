@@ -3,6 +3,7 @@ import type { Stock } from "@/interfaces/stock";
 import { sampleStockData } from "@/constant/sampleData";
 import { useToday } from "@/hooks/useToday";
 import { localDaysBetween } from "@/utils/date";
+import { repairStorage } from "@/utils/storageRescue";
 import { matchesSearch, normalizeStock } from "@/utils/stock";
 
 const rtf1 = new Intl.RelativeTimeFormat("zh-TW", { style: "short" });
@@ -126,6 +127,7 @@ export function StockListProvider({ children }: { children: ReactNode }) {
 
   // init
   useEffect(() => {
+    repairStorage();
     const stored = localStorage.getItem("has-seen-tour");
     if (stored === "true") {
       setHasSeenTour(true);

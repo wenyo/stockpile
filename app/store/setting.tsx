@@ -5,6 +5,7 @@ import { type Tag, type Stock } from "@/interfaces/stock";
 import { sampleHouseholdData, sampleFeedTags } from "@/constant/sampleData";
 import { StockListContext } from "@/store/stockList";
 import type { BackupData } from "@/utils/backup";
+import { repairStorage } from "@/utils/storageRescue";
 import { defaultSetting, normalizeSetting, type SettingConfig } from "@/utils/setting";
 
 // 已通過驗證、等待使用者在確認視窗決定是否覆蓋的備份
@@ -114,6 +115,7 @@ export function SettingProvider({ children }: { children: ReactNode }) {
 
   // init
   useEffect(() => {
+    repairStorage();
     const localStorageSetting = localStorage.getItem("stockpile_setting");
     if (localStorageSetting) {
       setSetting(normalizeSetting(JSON.parse(localStorageSetting)));

@@ -49,16 +49,19 @@ Stockpile 是離線優先（local-first）的家庭防災物資管理 PWA：依�
 
 ### 全域狀態（React Context，位於 `app/store/`）
 `root.tsx` 的 Provider 巢狀順序有相依性，不可任意調換：
-`ModalProvider` → `StockListProvider` → `SettingProvider`（`SettingProvider` 會讀取 `StockListContext.isDemo`）。
+`ModalProvider` → `StockListProvider` → `SettingProvider` → `RescueProvider`（後兩者會讀取 `StockListContext.isDemo`）。
 
 - `stockList.tsx`：物資 CRUD、搜尋（結果是 id 陣列 `showStockList`，由畫面再對應回物資）、示範模式 `isDemo`、上次盤點時間、新手導覽狀態、清單頁籤 `activeTab`、跨日時更新的 `today`（來自 `app/hooks/useToday.ts`，與日期有關的計算都應使用它）。
 - `setting.tsx`：`targetDays`（預設 30，至少 1）／`rotationDays`（預設 90，不小於目標天數），讀取、匯入與更新都經過 `app/utils/setting.ts` 的 `normalizeSetting`、家庭成員、標籤（Tag），以及舊資料遷移 `migrateTagsWithUnits`。
+- `rescue.tsx`：損壞資料的提醒與保留的原始內容；`isHouseholdIncomplete` 為真時不顯示可支撐天數。
 - `modal.tsx`：全域只有一個對話框，以 `openModal(type)` 切換；類型定義在 `app/interfaces/modal.tsx`，對應元件在 `app/components/modal/index.tsx` 中分派。新增對話框需同時改這兩處。
 
 ### localStorage 保存模式
 每個 Provider 都是同一套寫法：掛載時讀取 → 設 `isInitialized` → 之後由 `useEffect` 在狀態變動時自動寫回。**示範模式（`isDemo`）時不寫入**，避免覆蓋使用者真實資料。修改這些 effect 時要保留 `isInitialized && !isDemo` 的判斷。
 
-使用中的 key：`stockList`、`stockpile_setting`、`stockpile_household`、`stockpile_stockTags`（舊名 `stockpile_feedTags`，啟動時會自動遷移）、`lastInventoryConfirmedAt`、`has-seen-tour`、`has-onboarded`（是否已完成新手流程，決定要不要顯示歡迎視窗；讀寫集中在 `app/utils/onboarding.ts`）。變更資料結構時須在 Provider 初始化階段加入向下相容的遷移邏輯（參考 `migrateTagsWithUnits`），因為使用者裝置上已有舊資料，也可能匯入舊版備份 JSON（`app/Setting/index.tsx` 的匯入／匯出）。
+讀取前先呼叫 `app/utils/storageRescue.ts` 的 `repairStorage()`：損壞的原始內容另存到 `stockpile_rescue`，原位置換成可讀取的部分。單筆檢查規則與匯入備份共用 `app/utils/backup.ts`。新增 key 時要一併加入檢查。
+
+使用中的 key：`stockpile_rescue`、`stockList`、`stockpile_setting`、`stockpile_household`、`stockpile_stockTags`（舊名 `stockpile_feedTags`，啟動時會自動遷移）、`lastInventoryConfirmedAt`、`has-seen-tour`、`has-onboarded`（是否已完成新手流程，決定要不要顯示歡迎視窗；讀寫集中在 `app/utils/onboarding.ts`）。變更資料結構時須在 Provider 初始化階段加入向下相容的遷移邏輯（參考 `migrateTagsWithUnits`），因為使用者裝置上已有舊資料，也可能匯入舊版備份 JSON（`app/Setting/index.tsx` 的匯入／匯出）。
 
 ### 計算核心：`app/hooks/useDashboardStats.ts`
 儀表板所有指標都集中在這支 hook，從兩個 Context 衍生計算：

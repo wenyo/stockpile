@@ -21,7 +21,7 @@ const needLabels: Record<NeedCategory, string> = {
 };
 
 export default function SurvivalAnalysis() {
-  const { survivalDays, currentCalories, progressPercent, specialNeedsStatus, excludedExpiredCount, unsetNeeds } = useDashboardStats();
+  const { survivalDays, currentCalories, progressPercent, specialNeedsStatus, excludedExpiredCount, unsetNeeds, isHouseholdIncomplete } = useDashboardStats();
   const { openModal } = useContext(ModalContext);
   const { setting, household } = useContext(SettingContext);
   const { relativeTime, stockList } = useContext(StockListContext);
@@ -124,7 +124,7 @@ export default function SurvivalAnalysis() {
   const hasInfant = !!specialNeedsStatus?.infant;
   const hasPet = !!specialNeedsStatus?.pet;
   const hasMedicine = !!specialNeedsStatus?.medicine;
-  const hasSpecial = hasInfant || hasPet || hasMedicine;
+  const hasSpecial = !isHouseholdIncomplete && (hasInfant || hasPet || hasMedicine);
 
   const breakdown = household.reduce((acc, curr) => {
     acc[curr.identity] = (acc[curr.identity] || 0) + 1;
@@ -264,9 +264,11 @@ export default function SurvivalAnalysis() {
               <div className="flex flex-col">
                 {survivalDays === null ? (
                   <div className="flex flex-col gap-2">
-                    <span className="text-3xl sm:text-4xl font-black tracking-tight text-foreground">尚未設定家庭需求</span>
+                    <span className="text-3xl sm:text-4xl font-black tracking-tight text-foreground">
+                      {isHouseholdIncomplete ? "家庭成員資料不完整" : "尚未設定家庭需求"}
+                    </span>
                     <NavLink to="/setting" className="inline-flex items-center gap-0.5 text-sm font-semibold text-primary hover:underline">
-                      設定家庭成員後即可計算可支撐天數
+                      {isHouseholdIncomplete ? "補齊成員並確認後，才會顯示可支撐天數" : "設定家庭成員後即可計算可支撐天數"}
                       <ChevronRight size={16} />
                     </NavLink>
                   </div>

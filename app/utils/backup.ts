@@ -24,7 +24,7 @@ export const NEWER_VERSION_MESSAGE =
 
 type Dict = Record<string, unknown>;
 
-function isDict(value: unknown): value is Dict {
+export function isDict(value: unknown): value is Dict {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -41,7 +41,7 @@ function findNestedField(item: Dict, allowed: string[] = []): string | null {
   return null;
 }
 
-function validateSetting(value: unknown): string | null {
+export function findSettingError(value: unknown): string | null {
   if (!isDict(value)) return "基礎設定的格式不正確";
   for (const key of ["targetDays", "rotationDays"]) {
     const days = value[key];
@@ -52,59 +52,44 @@ function validateSetting(value: unknown): string | null {
   return null;
 }
 
-function validateNeeds(value: unknown, where: string): string | null {
+function findNeedsError(value: unknown): string | null {
   if (isNil(value)) return null;
-  if (!Array.isArray(value)) return `${where}的需求設定格式不正確`;
-  for (const need of value) {
-    if (!isDict(need) || findNestedField(need)) return `${where}的需求設定格式不正確`;
-  }
-  return null;
+  const isValid = Array.isArray(value) && value.every((need) => isDict(need) && !findNestedField(need));
+  return isValid ? null : "的需求設定格式不正確";
 }
 
-function validateHousehold(value: unknown): string | null {
-  if (!Array.isArray(value)) return "家庭成員不是清單格式";
-  for (let i = 0; i < value.length; i++) {
-    const where = `家庭成員第 ${i + 1} 筆`;
-    const member: unknown = value[i];
-    if (!isDict(member)) return `${where}的格式不正確`;
-    if (typeof member.id !== "string") return `${where}缺少 id`;
-    if (typeof member.name !== "string") return `${where}缺少名稱`;
-    if (typeof member.identity !== "string" || !Object.hasOwn(identityConstants, member.identity)) {
-      return `${where}的身分無法辨識`;
-    }
-    if (findNestedField(member, ["feedPortions", "medicineNeeds"])) return `${where}的欄位格式不正確`;
-    const needsError =
-      validateNeeds(member.feedPortions, where) ?? validateNeeds(member.medicineNeeds, where);
-    if (needsError) return needsError;
+// 以下檢查單筆資料是否會讓 App 崩潰，匯入備份與啟動救援（storageRescue.ts）共用
+export function findHouseholdError(member: unknown): string | null {
+  if (!isDict(member)) return "的格式不正確";
+  if (typeof member.id !== "string") return "缺少 id";
+  if (typeof member.name !== "string") return "缺少名稱";
+  if (typeof member.identity !== "string" || !Object.hasOwn(identityConstants, member.identity)) {
+    return "的身分無法辨識";
   }
-  return null;
+  if (findNestedField(member, ["feedPortions", "medicineNeeds"])) return "的欄位格式不正確";
+  return findNeedsError(member.feedPortions) ?? findNeedsError(member.medicineNeeds);
 }
 
-function validateStockList(value: unknown): string | null {
-  if (!Array.isArray(value)) return "物資不是清單格式";
-  for (let i = 0; i < value.length; i++) {
-    const where = `物資第 ${i + 1} 筆`;
-    const stock: unknown = value[i];
-    if (!isDict(stock)) return `${where}的格式不正確`;
-    if (typeof stock.id !== "string") return `${where}缺少 id`;
-    if (typeof stock.name !== "string") return `${where}缺少名稱`;
-    if (typeof stock.type !== "string" || !Object.hasOwn(stockType, stock.type)) {
-      return `${where}的類別無法辨識`;
-    }
-    if (findNestedField(stock)) return `${where}的欄位格式不正確`;
-  }
-  return null;
+export function findStockError(stock: unknown): string | null {
+  if (!isDict(stock)) return "的格式不正確";
+  if (typeof stock.id !== "string") return "缺少 id";
+  if (typeof stock.name !== "string") return "缺少名稱";
+  if (typeof stock.type !== "string" || !Object.hasOwn(stockType, stock.type)) return "的類別無法辨識";
+  return findNestedField(stock) ? "的欄位格式不正確" : null;
 }
 
-function validateTags(value: unknown): string | null {
-  if (!Array.isArray(value)) return "標籤不是清單格式";
+export function findTagError(tag: unknown): string | null {
+  if (!isDict(tag)) return "的格式不正確";
+  if (typeof tag.id !== "string") return "缺少 id";
+  if (typeof tag.label !== "string") return "缺少名稱";
+  return findNestedField(tag) ? "的欄位格式不正確" : null;
+}
+
+function validateList(value: unknown, name: string, findError: (item: unknown) => string | null): string | null {
+  if (!Array.isArray(value)) return `${name}不是清單格式`;
   for (let i = 0; i < value.length; i++) {
-    const where = `標籤第 ${i + 1} 筆`;
-    const tag: unknown = value[i];
-    if (!isDict(tag)) return `${where}的格式不正確`;
-    if (typeof tag.id !== "string") return `${where}缺少 id`;
-    if (typeof tag.label !== "string") return `${where}缺少名稱`;
-    if (findNestedField(tag)) return `${where}的欄位格式不正確`;
+    const error = findError(value[i]);
+    if (error) return `${name}第 ${i + 1} 筆${error}`;
   }
   return null;
 }
@@ -134,10 +119,10 @@ export function parseBackup(text: string): BackupParseResult {
   const rawTags = isNil(raw.stockTags) ? raw.feedTags : raw.stockTags;
 
   const error =
-    (isNil(raw.setting) ? null : validateSetting(raw.setting)) ??
-    (isNil(raw.household) ? null : validateHousehold(raw.household)) ??
-    (isNil(raw.stockList) ? null : validateStockList(raw.stockList)) ??
-    (isNil(rawTags) ? null : validateTags(rawTags));
+    (isNil(raw.setting) ? null : findSettingError(raw.setting)) ??
+    (isNil(raw.household) ? null : validateList(raw.household, "家庭成員", findHouseholdError)) ??
+    (isNil(raw.stockList) ? null : validateList(raw.stockList, "物資", findStockError)) ??
+    (isNil(rawTags) ? null : validateList(rawTags, "標籤", findTagError));
   if (error) return fail(error);
 
   const data: BackupData = {};
