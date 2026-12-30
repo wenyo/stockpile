@@ -83,7 +83,7 @@ Stockpile 是離線優先（local-first）的家庭防災物資管理 PWA：依�
 
 - `react-router.config.ts`：正式環境 `ssr: false` 並預先算繪三個頁面；`basename` 與 `vite.config.ts` 的 `base` 都是 `/stockpile/`（GitHub Pages 子路徑）。靜態資源路徑請使用 `import.meta.env.BASE_URL`，不可寫死成 `/`。
 - 程式碼必須能在預先算繪（Node 環境）下執行：`localStorage`、`window` 只能在 `useEffect` 或事件處理中存取。
-- PWA 的 manifest 與 Workbox 快取設定在 `vite.config.ts`。
+- PWA 的 manifest 與 Workbox 快取設定在 `vite.config.ts`。只用預先快取；HTML 與 `manifest-*.js` 較晚產生，所以 `react-router.config.ts` 的 `buildEnd` 會重新產生 Service Worker，不可移除，否則離線打不開。修改後要用正式建置實測離線（內建瀏覽器不支援 Service Worker，要用 Chrome）。
 - 部署：推送 `v*` 標籤會觸發 `.github/workflows/deploy.yml`，先通過型別檢查與測試才建置，再把 `build/client/stockpile/*` 攤平到根目錄，並複製一份 `404.html` 作為 SPA fallback，再部署到 GitHub Pages。版本號透過 `npm version` 更新（commit 訊息即版本號）。
 
 ## 其他文件
