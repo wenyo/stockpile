@@ -84,15 +84,20 @@ This project aims to transform inventory records into actionable preparedness in
 * Survival days calculation
 * Expiration tracking
 * Data quality checks
+* PWA support
+* Household configuration
+* Essential medication tracking
+* Inventory confirmation reminders
+* Data import/export
 
 ### Planned
 
-* PWA support
-* Household configuration
+* Import diff preview
+* In-app FAQ
+* Household preparedness report
 * Preparedness score
 * Gap analysis
 * Supply recommendations
-* Data import/export
 
 ## License
 
