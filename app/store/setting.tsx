@@ -5,7 +5,7 @@ import { type Tag, type Stock } from "@/interfaces/stock";
 import { sampleHouseholdData, sampleFeedTags } from "@/constant/sampleData";
 import { StockListContext } from "@/store/stockList";
 import type { BackupData } from "@/utils/backup";
-import { readImportUndo, type ImportUndo } from "@/utils/importUndo";
+import { clearImportUndo, isUndoExpired, readImportUndo, type ImportUndo } from "@/utils/importUndo";
 import { repairStorage } from "@/utils/storageRescue";
 import { defaultSetting, normalizeSetting, type SettingConfig } from "@/utils/setting";
 
@@ -118,7 +118,7 @@ export function SettingProvider({ children }: { children: ReactNode }) {
   const [importUndo, setImportUndo] = useState<ImportUndo | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
 
-  const { isDemo, demoExitMode } = useContext(StockListContext);
+  const { today, isDemo, demoExitMode } = useContext(StockListContext);
 
   // init
   useEffect(() => {
@@ -172,6 +172,14 @@ export function SettingProvider({ children }: { children: ReactNode }) {
 
     setIsInitialized(true);
   }, []);
+
+  // 開啟 App 或跨日時清除過期的復原點
+  useEffect(() => {
+    if (importUndo && isUndoExpired(importUndo, today)) {
+      clearImportUndo();
+      setImportUndo(null);
+    }
+  }, [importUndo, today]);
 
   useEffect(() => {
     if (!isInitialized) {

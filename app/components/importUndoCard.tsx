@@ -6,7 +6,7 @@ import { SettingContext } from "@/store/setting";
 import { StockListContext } from "@/store/stockList";
 import { Button } from "@/components/ui/button";
 import { formatLocalDate } from "@/utils/date";
-import { clearImportUndo } from "@/utils/importUndo";
+import { clearImportUndo, getUndoDeadline } from "@/utils/importUndo";
 
 // 有可復原的匯入時才顯示
 export default function ImportUndoCard() {
@@ -36,6 +36,7 @@ export default function ImportUndoCard() {
       <div className="min-w-0 text-sm">
         <p className="font-semibold text-foreground">上一次匯入：{formatLocalDate(new Date(importedAt))}</p>
         <p className="text-muted-foreground break-all">{fileName}</p>
+        <p className="text-muted-foreground">可復原至 {formatLocalDate(getUndoDeadline(importUndo))}，之後自動清除</p>
         {isConfirming && (
           <p className="mt-2 text-warning">
             會還原成匯入前的資料（物資 {previous.stockList.length} 項、家庭成員 {previous.household.length} 位）。匯入後所做的修改會消失，無法找回。

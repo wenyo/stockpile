@@ -264,7 +264,7 @@
   - 備份加入 `lastInventoryConfirmedAt` 與 `exportedAt`。兩者都是選填，舊版也能匯入新備份，所以 `version` 維持 1。
   - 盤點時間跟著物資匯入；備份有物資但沒有盤點時間時清除現有時間，避免舊資料看起來剛盤點過。
   - 匯入確認視窗並列備份的匯出時間與目前資料的盤點時間。
-  - 匯入前自動保留目前資料（`stockpile_importUndo`，只留最近一次），可在設定頁復原。空間不足時先提醒，再次確認才匯入。
+  - 匯入前自動保留目前資料（`stockpile_importUndo`，只留最近一次），7 天內可在設定頁復原，過期自動清除。空間不足時先提醒，再次確認才匯入。
   - 測試：`app/components/modal/importConfirm.test.tsx`、`app/utils/backup.test.ts`。
 
 ### 13. 相對時間的中文語系

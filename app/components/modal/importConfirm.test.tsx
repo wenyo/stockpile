@@ -270,4 +270,53 @@ describe("盤點時間、匯出時間與復原匯入（ISSUE-012）", () => {
     expect(latest.stock.stockList).toEqual(userStockList);
     await expect(clickButton("復原匯入")).rejects.toThrow();
   });
+
+  describe("復原期限", () => {
+    const at = (day: string) => vi.setSystemTime(new Date(`${day}T12:00:00`));
+    const remount = async () => {
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => {
+        root.render(
+          <StockListProvider><SettingProvider><RescueProvider><ImportUndoCard /></RescueProvider></SettingProvider></StockListProvider>
+        );
+      });
+    };
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      at("2026-12-30");
+      storeCurrent();
+      await renderWithPending({ stockList: userStockList });
+      await clickButton("確認匯入");
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("標示期限，第 7 天仍可復原", async () => {
+      expect(container.textContent).toContain("可復原至 2027 年 1 月 6 日");
+      at("2027-01-06");
+      await remount();
+      await clickButton("復原匯入");
+      await clickButton("確定復原");
+      expect(JSON.parse(localStorage.getItem("stockList")!)).toEqual(currentStock);
+    });
+
+    it("第 8 天自動清除，匯入後的資料不受影響", async () => {
+      at("2027-01-07");
+      await remount();
+      expect(container.textContent).not.toContain("上一次匯入");
+      expect(localStorage.getItem(IMPORT_UNDO_KEY)).toBeNull();
+      expect(JSON.parse(localStorage.getItem("stockList")!)).toEqual(userStockList);
+    });
+
+    it("App 開著跨日時也會清除", async () => {
+      at("2027-01-07");
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("focus"));
+      });
+      expect(container.textContent).not.toContain("上一次匯入");
+      expect(localStorage.getItem(IMPORT_UNDO_KEY)).toBeNull();
+    });
+  });
 });

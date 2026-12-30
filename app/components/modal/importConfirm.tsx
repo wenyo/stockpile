@@ -8,7 +8,7 @@ import { ModalContext } from "@/store/modal";
 import { Button } from "@/components/ui/button";
 import { createBackup } from "@/utils/backup";
 import { formatLocalDate } from "@/utils/date";
-import { clearImportUndo, saveImportUndo } from "@/utils/importUndo";
+import { IMPORT_UNDO_DAYS, clearImportUndo, saveImportUndo } from "@/utils/importUndo";
 import { normalizeSetting } from "@/utils/setting";
 import type { RescueSection } from "@/utils/storageRescue";
 import { markOnboarded } from "@/utils/onboarding";
@@ -148,7 +148,7 @@ export default function ImportConfirmModal() {
             <p>
               {isUndoUnavailable
                 ? "瀏覽器空間不足，無法保留目前的資料。繼續匯入後將無法復原，建議先取消，到設定頁備份資料。"
-                : "匯入後會完全覆蓋上列區塊目前的資料。目前的資料會自動保留一份，可在設定頁復原。"}
+                : `匯入後會完全覆蓋上列區塊目前的資料。目前的資料會自動保留 ${IMPORT_UNDO_DAYS} 天，期間可在設定頁復原。`}
             </p>
           </div>
 

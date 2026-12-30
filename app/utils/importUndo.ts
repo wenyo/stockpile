@@ -1,3 +1,4 @@
+import { localDaysBetween } from "@/utils/date";
 import { isDict, type BackupFile } from "@/utils/backup";
 import type { RescueItem } from "@/utils/storageRescue";
 
@@ -12,12 +13,26 @@ export type ImportUndo = {
   pendingItems: RescueItem[]; // 因匯入而視為已補齊的項目，復原時要重新提醒
 };
 
+export const IMPORT_UNDO_DAYS = 7;
+
+// 最後可復原的日期（當天仍可復原）
+export function getUndoDeadline(undo: ImportUndo): Date {
+  const deadline = new Date(undo.importedAt);
+  deadline.setDate(deadline.getDate() + IMPORT_UNDO_DAYS);
+  return deadline;
+}
+
+export function isUndoExpired(undo: ImportUndo, today: number): boolean {
+  return localDaysBetween(new Date(undo.importedAt).getTime(), today) > IMPORT_UNDO_DAYS;
+}
+
 export function readImportUndo(): ImportUndo | null {
   try {
     const undo: unknown = JSON.parse(localStorage.getItem(IMPORT_UNDO_KEY) ?? "null");
     if (!isDict(undo) || !isDict(undo.previous) || !Array.isArray(undo.pendingItems)) return null;
     const { setting, household, stockList, stockTags } = undo.previous;
-    const isValid = isDict(setting) && [household, stockList, stockTags].every(Array.isArray);
+    const hasDate = !Number.isNaN(new Date(String(undo.importedAt)).getTime());
+    const isValid = hasDate && isDict(setting) && [household, stockList, stockTags].every(Array.isArray);
     return isValid ? (undo as ImportUndo) : null;
   } catch {
     return null;
