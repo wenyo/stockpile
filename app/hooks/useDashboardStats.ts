@@ -225,13 +225,10 @@ export function countExcludedExpired(params: {
 }
 
 export function useDashboardStats() {
-  const { stockList } = useContext(StockListContext);
+  const { stockList, today: now } = useContext(StockListContext);
   const { household, setting, stockTags } = useContext(SettingContext);
 
   const currentSetting = setting || { targetDays: 30, rotationDays: 90 };
-
-  // 頁面開著時不會隨日期更新（docs/ISSUES.md 第 14 項）
-  const now = useMemo(() => Date.now(), [stockList]);
 
   const { validStock, expiredStock } = useMemo(() => {
     const validStock: Stock[] = [];

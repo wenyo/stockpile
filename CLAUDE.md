@@ -51,7 +51,7 @@ Stockpile 是離線優先（local-first）的家庭防災物資管理 PWA：依�
 `root.tsx` 的 Provider 巢狀順序有相依性，不可任意調換：
 `ModalProvider` → `StockListProvider` → `SettingProvider`（`SettingProvider` 會讀取 `StockListContext.isDemo`）。
 
-- `stockList.tsx`：物資 CRUD、搜尋（結果是 id 陣列 `showStockList`，由畫面再對應回物資）、示範模式 `isDemo`、上次盤點時間、新手導覽狀態、清單頁籤 `activeTab`。
+- `stockList.tsx`：物資 CRUD、搜尋（結果是 id 陣列 `showStockList`，由畫面再對應回物資）、示範模式 `isDemo`、上次盤點時間、新手導覽狀態、清單頁籤 `activeTab`、跨日時更新的 `today`（來自 `app/hooks/useToday.ts`，與日期有關的計算都應使用它）。
 - `setting.tsx`：`targetDays`（預設 30）／`rotationDays`（預設 90）、家庭成員、標籤（Tag），以及舊資料遷移 `migrateTagsWithUnits`。
 - `modal.tsx`：全域只有一個對話框，以 `openModal(type)` 切換；類型定義在 `app/interfaces/modal.tsx`，對應元件在 `app/components/modal/index.tsx` 中分派。新增對話框需同時改這兩處。
 

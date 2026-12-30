@@ -1,6 +1,8 @@
 import { createContext, useState, useEffect, useCallback, type ReactNode, useMemo } from "react";
 import type { Stock } from "@/interfaces/stock";
 import { sampleStockData } from "@/constant/sampleData";
+import { useToday } from "@/hooks/useToday";
+import { localDaysBetween } from "@/utils/date";
 import { matchesSearch, normalizeStock } from "@/utils/stock";
 
 const rtf1 = new Intl.RelativeTimeFormat("zh-TW", { style: "short" });
@@ -9,6 +11,7 @@ const rtf1 = new Intl.RelativeTimeFormat("zh-TW", { style: "short" });
 export type DemoExitMode = "clear" | "keepSample";
 
 export type StockListContextType = {
+  today: number; // 今天的本地午夜時間戳，跨日時更新
   relativeTime: {timeFormat: string, status: string} | null;
   updateLastInventoryConfirmedAt: () => void;
   isDemo: boolean;
@@ -35,6 +38,7 @@ export type StockListContextType = {
 };
 
 export const StockListContext = createContext<StockListContextType>({
+  today: 0,
   relativeTime: {timeFormat: "", status: ""},
   updateLastInventoryConfirmedAt: () => {},
   isDemo: false,
@@ -61,6 +65,7 @@ export const StockListContext = createContext<StockListContextType>({
 })
 
 export function StockListProvider({ children }: { children: ReactNode }) {
+  const today = useToday();
   const [lastInventoryConfirmedAt, setLastInventoryConfirmedAt] = useState<Date | null>(null);
   const [isDemo, setIsDemo] = useState(false);
   const [demoExitMode, setDemoExitMode] = useState<DemoExitMode>("clear");
@@ -161,7 +166,7 @@ export function StockListProvider({ children }: { children: ReactNode }) {
   const relativeTime = useMemo(() => {
     let result = {timeFormat: "", status: ""};
     if(!lastInventoryConfirmedAt) return result;
-    const dayDiff = Math.floor((Date.now() - lastInventoryConfirmedAt.getTime()) / 86400000);
+    const dayDiff = Math.max(0, localDaysBetween(lastInventoryConfirmedAt.getTime(), today));
 
     if(dayDiff === 0) {
       result = {timeFormat: "今天", status: "success"};
@@ -177,7 +182,7 @@ export function StockListProvider({ children }: { children: ReactNode }) {
     }
 
     return result;
-  }, [lastInventoryConfirmedAt]);
+  }, [lastInventoryConfirmedAt, today]);
 
   const replaceStockList = (newList: Stock[]) => setStockList(newList);
 
@@ -187,7 +192,7 @@ export function StockListProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <StockListContext.Provider value={{ relativeTime, updateLastInventoryConfirmedAt, isDemo, setIsDemo, demoExitMode, isInitialized, deleteStock, setDeleteStock, stockList, showStockList, addStock, removeStock, updateStock, searchStock, editStock, setEditStock, startFromDemoData, startFromClearingData, hasSeenTour, markTourAsSeen, activeTab, setActiveTab, replaceStockList }}>
+    <StockListContext.Provider value={{ today, relativeTime, updateLastInventoryConfirmedAt, isDemo, setIsDemo, demoExitMode, isInitialized, deleteStock, setDeleteStock, stockList, showStockList, addStock, removeStock, updateStock, searchStock, editStock, setEditStock, startFromDemoData, startFromClearingData, hasSeenTour, markTourAsSeen, activeTab, setActiveTab, replaceStockList }}>
       {children}
     </StockListContext.Provider>
   );

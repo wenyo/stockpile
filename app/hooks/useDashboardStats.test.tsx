@@ -198,6 +198,16 @@ describe("到期分類（ISSUE-010）", () => {
     expect(stats.expiredStock).toEqual([]);
   });
 
+  it("頁面開著跨日後，昨天到期的物資改列為已過期，並從天數中排除（ISSUE-014）", async () => {
+    const today = { ...stockList.find((s) => s.id === "food_valid")!, expirationDate: "2026-11-18" };
+    await render({ stockList: [today], household });
+
+    vi.setSystemTime(new Date(2026, 10, 19, 0, 1));
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(stats.survivalFoodDays).toBe(0);
+    expect(stats.expiredStock.map((s) => s.id)).toEqual(["food_valid"]);
+  });
+
   it("每筆物資只會落在一種分類", async () => {
     const dates = ["2026-11-17", "2026-11-18", "2026-12-18", "2026-12-19", "2027-02-16", "2027-02-17"];
     await render({ stockList: dates.map((expirationDate, i) => ({ ...stockList[0], id: String(i), expirationDate })), household });

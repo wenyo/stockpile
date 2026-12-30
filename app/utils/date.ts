@@ -1,0 +1,14 @@
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function startOfLocalDay(time: number = Date.now()): number {
+  return new Date(time).setHours(0, 0, 0, 0);
+}
+
+// 兩個時間相差幾個本地日期；換成 UTC 午夜再相減，避免日光節約時間造成誤差
+export function localDaysBetween(from: number, to: number): number {
+  const toUtcMidnight = (time: number) => {
+    const date = new Date(time);
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  };
+  return (toUtcMidnight(to) - toUtcMidnight(from)) / DAY_MS;
+}

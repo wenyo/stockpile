@@ -1,6 +1,6 @@
 import { act, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initialStock, type Stock } from "@/interfaces/stock";
 import { StockListContext, StockListProvider, type StockListContextType } from "@/store/stockList";
@@ -104,5 +104,42 @@ describe("搜尋（ISSUE-020）", () => {
     snapshots.length = 0;
     await act(async () => latest.removeStock("1"));
     expect(snapshots.every(([stocks, shown]) => stocks === shown)).toBe(true);
+  });
+});
+
+describe("跨日更新（ISSUE-014）", () => {
+  const goTo = (day: number, hour: number, minute = 0) => vi.setSystemTime(new Date(2026, 10, day, hour, minute));
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    goTo(18, 23, 50);
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<StockListProvider><Probe /></StockListProvider>);
+    });
+    await act(async () => latest.updateLastInventoryConfirmedAt());
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("以日期而非 24 小時計算，午夜後重新回到頁面就更新", async () => {
+    expect(latest.relativeTime?.timeFormat).toBe("今天");
+    goTo(19, 0, 5);
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(latest.relativeTime?.timeFormat).toBe(new Intl.RelativeTimeFormat("zh-TW", { style: "short" }).format(-1, "day"));
+  });
+
+  it("頁面一直開著時，午夜後會自動更新", async () => {
+    await act(async () => { vi.advanceTimersByTime(11 * 60 * 1000); });
+    expect(latest.relativeTime?.timeFormat).not.toBe("今天");
+  });
+
+  it("同一天內不會重新算繪", async () => {
+    snapshots.length = 0;
+    await act(async () => { vi.advanceTimersByTime(5 * 60 * 1000); });
+    expect(snapshots).toHaveLength(0);
   });
 });

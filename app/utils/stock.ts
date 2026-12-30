@@ -1,16 +1,12 @@
 import type { Stock, StockStatus } from "@/interfaces/stock";
 import { WARNING_COUNT, stockType } from "@/constant/stock";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { localDaysBetween } from "@/utils/date";
 
 // 距離到期日的天數，以本地日期計算：當天為 0，隔天起為負數；沒有或無法解析時為 null
 export function daysUntil(date: string | undefined, now: number = Date.now()): number | null {
   const match = date?.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return null;
-  const today = new Date(now);
-  // 都換成 UTC 午夜再相減，避免日光節約時間造成誤差
-  const target = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  return (target - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / DAY_MS;
+  return localDaysBetween(now, new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).getTime());
 }
 
 export type ExpiryStatus = "expired" | "expiringSoon" | "rotation" | null;
