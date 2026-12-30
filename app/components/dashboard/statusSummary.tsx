@@ -311,7 +311,7 @@ export default function SurvivalAnalysis() {
 
                   <div className="relative">
                     <Progress
-                      value={progressPercent}
+                      value={Math.min(100, progressPercent)}
                       indicatorColor={level?.progressClass}
                       className={`h-3 w-full bg-muted/60 ${level?.progressBgClass}`}
                     />

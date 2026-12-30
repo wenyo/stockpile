@@ -401,9 +401,10 @@ export function useDashboardStats() {
     return days.length > 0 ? Math.min(...days) : null;
   }, [survivalFoodDays, survivalWaterDays, specialNeedsStatus]);
 
+  // 達成率不設上限；無條件捨去，避免未達標卻顯示 100%（先乘後除以避開浮點數誤差）
   const progressPercent = useMemo(() => {
     if (survivalDays === null) return null;
-    return Math.round(Math.min(100, (survivalDays / currentSetting.targetDays) * 100));
+    return Math.floor((survivalDays * 100) / currentSetting.targetDays);
   }, [survivalDays, currentSetting.targetDays]);
 
   return {

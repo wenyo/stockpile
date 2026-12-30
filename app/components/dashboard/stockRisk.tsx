@@ -107,7 +107,7 @@ export default function StockRisk() {
 
   // 系統語意健康度色彩計算（依照 preparednessLevels 體系）
   const getPillarStatus = (days: number, isBottleneck: boolean) => {
-    const percent = Math.min(100, Math.round((days / targetDays) * 100));
+    const percent = Math.min(100, Math.floor((days * 100) / targetDays));
 
     if (days >= targetDays) {
       return {

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDashboardStats } from "@/hooks/useDashboardStats";
 import StatusSummary from "@/components/dashboard/statusSummary";
 import StockRisk from "@/components/dashboard/stockRisk";
+import StatusInfoModal from "@/components/modal/statusInfo";
 import { StockListProvider } from "@/store/stockList";
 import { SettingProvider } from "@/store/setting";
 import type { HouseholdMember } from "@/interfaces/family";
@@ -353,5 +354,69 @@ describe("未設定需求的項目（ISSUE-007）", () => {
     const text = await renderScreen({ stockList: [], household: [adult] });
     expect(stats.survivalDays).toBe(0);
     expect(text).toContain("準備不足");
+  });
+});
+
+describe("達成率與準備等級（ISSUE-026）", () => {
+  const [adult] = household;
+
+  // 食物與飲水都剛好可撐 days 天
+  async function renderDays(days: number, targetDays: number) {
+    const food: Stock = { ...stockList[0], id: "food", type: "food", count: days, totalCalories: 2000 };
+    const water: Stock = { ...stockList[0], id: "water", type: "water", count: days, volume: 2000 };
+    localStorage.setItem("stockList", JSON.stringify([food, water]));
+    localStorage.setItem("stockpile_household", JSON.stringify([adult]));
+    localStorage.setItem("stockpile_setting", JSON.stringify({ targetDays, rotationDays: 999 }));
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <StockListProvider>
+            <SettingProvider>
+              <Probe />
+              <div id="summary"><StatusSummary /></div>
+              <div id="risk"><StockRisk /></div>
+              <div id="info"><StatusInfoModal /></div>
+            </SettingProvider>
+          </StockListProvider>
+        </MemoryRouter>
+      );
+    });
+  }
+
+  const summary = () => container.querySelector("#summary")!;
+  const barTransform = () => summary().querySelector<HTMLElement>('[data-slot="progress-indicator"]')!.style.transform;
+
+  it.each([
+    [99, 99, "中度準備", "translateX(-1%)"],
+    [100, 100, "充足準備", "translateX(-0%)"],
+    [199, 199, "充足準備", "translateX(-0%)"],
+    [200, 200, "高度準備", "translateX(-0%)"],
+    [2000, 2000, "高度準備", "translateX(-0%)"],
+  ])("目標 100 天、可撐 %i 天：達成率為 %i，等級為%s，進度條不超出範圍", async (days, percent, level, transform) => {
+    await renderDays(days, 100);
+
+    expect(stats.progressPercent).toBe(percent);
+    expect(summary().textContent).toContain(`${percent}%`);
+    expect(summary().textContent).toContain(level);
+    expect(barTransform()).toBe(transform);
+  });
+
+  it("未達標時不會因進位顯示為 100%", async () => {
+    await renderDays(299, 300);
+
+    expect(stats.progressPercent).toBe(99);
+    expect(summary().textContent).toContain("中度準備");
+    expect(container.querySelector("#risk")!.textContent).not.toContain("100%");
+  });
+
+  it("剛好整除時不受浮點數誤差影響", async () => {
+    await renderDays(29, 100); // 0.29 * 100 = 28.999999999999996
+    expect(stats.progressPercent).toBe(29);
+  });
+
+  it("說明表的對應天數，是真正能達到該等級的最少天數", async () => {
+    await renderDays(1, 5); // 25% 為 1.25 天，需要 2 天
+    const rows = Array.from(container.querySelectorAll("#info tbody tr"));
+    expect(rows.find((row) => row.textContent!.includes("基礎準備"))!.textContent).toContain("2 天以上");
   });
 });
