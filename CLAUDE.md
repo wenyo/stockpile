@@ -67,6 +67,7 @@ Stockpile 是離線優先（local-first）的家庭防災物資管理 PWA：依�
 - 到期分類（`getExpiryStatus`）：已過期／即將到期（含當天，≤ `targetDays`）／需輪替（介於 `targetDays` 與 `rotationDays` 之間）。
 - 資料缺漏：依 `app/interfaces/stock.ts` 的 `REQUIRED_FIELDS`（依物資類別）檢查。
 - 特殊需求（嬰幼兒、寵物、藥品）：透過**標籤**把成員需求（`feedPortions[].feedTagId`、`medicineNeeds[].medicineTagId`）和物資（`Stock.feedTagId` / `medicineTagId`）對應起來，逐一計算每個標籤可支撐的天數，並以最少的那一項作為瓶頸。
+- 沒有設定需求的維度，天數為 `null`（畫面顯示「未設定需求」），不列入整體天數的最小值；應設定而未設定的項目列在 `unsetNeeds`，由儀表板提醒。
 
 ### 領域模型要點
 - 物資類別在 `app/constant/stock.tsx` 的 `stockType`：`tagAllowedType`（嬰幼兒主食、寵物主食、藥品）可綁定標籤並列入生存計算；`notRequiredType` 不列入計算。

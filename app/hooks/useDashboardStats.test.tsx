@@ -1,8 +1,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useDashboardStats } from "@/hooks/useDashboardStats";
+import StatusSummary from "@/components/dashboard/statusSummary";
 import StockRisk from "@/components/dashboard/stockRisk";
 import { StockListProvider } from "@/store/stockList";
 import { SettingProvider } from "@/store/setting";
@@ -97,7 +99,7 @@ describe("useDashboardStats：過期物資（ISSUE-004）", () => {
 
     it("整體天數取各維度最小值，與資源瓶頸分析一致", () => {
       expect(stats.survivalDays).toBe(
-        Math.min(stats.survivalFoodDays, stats.survivalWaterDays, stats.specialNeedsStatus.pet!.days)
+        Math.min(stats.survivalFoodDays!, stats.survivalWaterDays!, stats.specialNeedsStatus.pet!.days!)
       );
       expect(stats.survivalDays).toBe(0);
       expect(stats.progressPercent).toBe(0);
@@ -265,5 +267,91 @@ describe("容量未填或為 0（ISSUE-009）", () => {
 
     expect(stats.specialNeedsStatus.pet!.tags.tag_dry.days).toBe(0);
     expect(stats.missingInfoStock[0].missingFields).toContain("volume");
+  });
+});
+
+describe("未設定需求的項目（ISSUE-007）", () => {
+  const [adult, pet] = household;
+  const valid = stockList.filter((s) => s.expirationDate !== "2026-01-01");
+  const water: Stock = { ...stockList.find((s) => s.id === "water_expired")!, id: "water", expirationDate: "2027-12-31" };
+  const petWithoutFeed: HouseholdMember = { ...pet, feedPortions: [] };
+
+  // 狀態卡片使用 NavLink，需要 Router
+  async function renderScreen(data: { stockList: Stock[]; household: HouseholdMember[] }) {
+    localStorage.setItem("stockList", JSON.stringify(data.stockList));
+    localStorage.setItem("stockpile_household", JSON.stringify(data.household));
+    localStorage.setItem("stockpile_stockTags", JSON.stringify(stockTags));
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <StockListProvider>
+            <SettingProvider>
+              <Probe />
+              <StatusSummary />
+              <StockRisk />
+            </SettingProvider>
+          </StockListProvider>
+        </MemoryRouter>
+      );
+    });
+    return container.textContent ?? "";
+  }
+
+  it("只有寵物的家庭：食物沒有需求，不拉低整體天數，也不提醒", async () => {
+    await render({ stockList: [...valid, water], household: [{ ...pet, dailyMlWater: 500 }] });
+
+    expect(stats.survivalFoodDays).toBeNull();
+    expect(stats.survivalWaterDays).toBe(60);
+    expect(stats.survivalDays).toBe(3); // 乾糧
+    expect(stats.unsetNeeds).toEqual([]);
+  });
+
+  it("寵物沒設定主食：不拉低整體天數，但明顯提醒", async () => {
+    const text = await renderScreen({ stockList: [...valid, water], household: [adult, petWithoutFeed] });
+
+    expect(stats.specialNeedsStatus.pet!.days).toBeNull();
+    expect(stats.survivalDays).toBe(8);
+    expect(stats.unsetNeeds).toEqual(["pet"]);
+    expect(text).toContain("寵物主食尚未設定需求");
+    expect(text).toContain("未設定需求");
+    expect(text).not.toContain("庫存耗盡需補充");
+  });
+
+  it("同類成員只有一位沒設定時，仍計算其他成員並提醒", async () => {
+    await render({ stockList: [...valid, water], household: [adult, pet, { ...petWithoutFeed, id: "m_pet2" }] });
+
+    expect(stats.specialNeedsStatus.pet!.days).toBe(3);
+    expect(stats.unsetNeeds).toEqual(["pet"]);
+  });
+
+  it("單次用量為 0 的標籤視為未設定，不影響其他標籤", async () => {
+    const [dry, can] = pet.feedPortions!;
+    await render({ stockList: [...valid, water], household: [adult, { ...pet, feedPortions: [{ ...dry, amount: 0 }, can] }] });
+
+    expect(stats.specialNeedsStatus.pet!.tags.tag_dry.days).toBeNull();
+    expect(stats.specialNeedsStatus.pet!.days).toBe(8);
+    expect(stats.specialNeedsStatus.pet!.bottleneck).toBe("主食罐");
+  });
+
+  it("成人缺少熱量或飲水需求時提醒", async () => {
+    await render({ stockList: valid, household: [{ ...adult, dailyKcalNeed: 0, dailyMlWater: 0 }] });
+    expect(stats.unsetNeeds).toEqual(["food", "water"]);
+  });
+
+  it("沒有家庭成員時，顯示未設定需求與設定入口，不顯示 0 天與準備不足", async () => {
+    const text = await renderScreen({ stockList: valid, household: [] });
+
+    expect(stats.survivalDays).toBeNull();
+    expect(stats.progressPercent).toBeNull();
+    expect(text).toContain("尚未設定家庭需求");
+    expect(text).not.toContain("準備不足");
+    expect(text).not.toContain("家庭生存最短板");
+    expect(container.querySelector('a[href="/setting"]')).not.toBeNull();
+  });
+
+  it("有需求但沒有庫存時，仍是 0 天", async () => {
+    const text = await renderScreen({ stockList: [], household: [adult] });
+    expect(stats.survivalDays).toBe(0);
+    expect(text).toContain("準備不足");
   });
 });

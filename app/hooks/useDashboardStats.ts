@@ -10,7 +10,7 @@ export type TagStats = {
   dailyNeed: number;
   stockTotal: number; // 只計未過期庫存
   expiredTotal: number;
-  days: number;
+  days: number | null; // null 表示未設定需求
   label: string;
   appliesToStockType?: string;
 };
@@ -24,7 +24,7 @@ export type ExpiredBreakdown = {
 
 export type CategoryTagSummary = {
   hasRequirement: boolean;
-  days: number;
+  days: number | null; // null 表示未設定需求，不列入整體天數
   bottleneck: string;
   tags: Record<string, TagStats>;
   expired: ExpiredBreakdown;
@@ -37,6 +37,7 @@ export type SpecialNeedsStatus = {
 };
 
 type SpecialCategory = keyof SpecialNeedsStatus;
+export type NeedCategory = "food" | "water" | SpecialCategory;
 
 const SPECIAL_CATEGORIES: Record<SpecialCategory, {
   stockTypeTarget: "infantStapleFood" | "petStapleFood" | "medicine";
@@ -127,12 +128,28 @@ function collectTagNeeds(
       if (!portion.tagId) return;
       const freqValue = portion.frequencyValue || 1;
       const dailyAmount = portion.frequencyType === frequencyType.TIMES_PER_DAY
-        ? portion.amount * freqValue
-        : portion.amount / freqValue;
+        ? (portion.amount || 0) * freqValue
+        : (portion.amount || 0) / freqValue;
       needs[portion.tagId] = (needs[portion.tagId] || 0) + dailyAmount;
     });
   });
   return needs;
+}
+
+// 有成員應該設定卻沒設定需求的項目，供畫面提醒；其他成員已設定的部分仍會計算
+export function findUnsetNeeds(household: HouseholdMember[]): NeedCategory[] {
+  const isAdultOrChild = (member: HouseholdMember) => member.identity === "adult" || member.identity === "child";
+  const lacksFeed = (member: HouseholdMember) =>
+    !member.feedPortions?.some((portion) => portion.feedTagId && portion.amount > 0);
+  const checks: Record<NeedCategory, (member: HouseholdMember) => boolean> = {
+    // 嬰幼兒與寵物的水分可能來自主食，填 0 是合理的
+    food: (m) => isAdultOrChild(m) && !m.dailyKcalNeed,
+    water: (m) => isAdultOrChild(m) && !m.dailyMlWater,
+    infant: (m) => m.identity === "infant" && lacksFeed(m),
+    pet: (m) => m.identity === "pet" && lacksFeed(m),
+    medicine: (m) => !!m.medicineNeeds?.some((need) => need.medicineTagId && !(need.amount > 0)),
+  };
+  return (Object.keys(checks) as NeedCategory[]).filter((category) => household.some(checks[category]));
 }
 
 function matchTagId(stock: Stock, category: SpecialCategory): string | undefined {
@@ -157,7 +174,7 @@ export function computeCategorySummary(params: {
       dailyNeed,
       stockTotal: 0,
       expiredTotal: 0,
-      days: 0,
+      days: null,
       label: tag?.label || "未知標籤",
       appliesToStockType: tag?.appliesToStockType,
     };
@@ -174,9 +191,9 @@ export function computeCategorySummary(params: {
   });
 
   const { fallbackBottleneck } = SPECIAL_CATEGORIES[category];
-  const tagEntries = Object.values(tags);
+  const tagEntries = Object.values(tags).filter((tag) => tag.dailyNeed > 0);
   if (tagEntries.length === 0) {
-    return { hasRequirement: true, days: 0, bottleneck: fallbackBottleneck, tags, expired: EMPTY_BREAKDOWN };
+    return { hasRequirement: true, days: null, bottleneck: fallbackBottleneck, tags, expired: EMPTY_BREAKDOWN };
   }
 
   // 類別天數取各標籤最少者；含過期的天數也各自取最少，避免被單一標籤的過期量誇大
@@ -185,8 +202,8 @@ export function computeCategorySummary(params: {
   let rawDaysWithExpired = Infinity;
   let bottleneckLabel = "";
   tagEntries.forEach((s) => {
-    const raw = s.dailyNeed > 0 ? s.stockTotal / s.dailyNeed : 0;
-    const rawWithExpired = s.dailyNeed > 0 ? (s.stockTotal + s.expiredTotal) / s.dailyNeed : 0;
+    const raw = s.stockTotal / s.dailyNeed;
+    const rawWithExpired = (s.stockTotal + s.expiredTotal) / s.dailyNeed;
     s.days = Math.floor(raw);
     if (s.days < categoryDays) {
       categoryDays = s.days;
@@ -292,21 +309,16 @@ export function useDashboardStats() {
     [currentWater, expiredWater, waterNeed],
   );
 
-  // 生存天數
-  const survivalFoodDays = useMemo(() => Math.floor(foodExpired.rawDays), [foodExpired]);
+  // 食物天數，沒有熱量需求時為 null
+  const survivalFoodDays = kcalNeed > 0 ? Math.floor(foodExpired.rawDays) : null;
 
   // 缺口天數
-  const foodGapDays = useMemo(() => {
-    return currentSetting.targetDays - survivalFoodDays < 0 ? 0 : currentSetting.targetDays - survivalFoodDays;
-  }, [currentSetting.targetDays, survivalFoodDays]);
+  const gapDays = (days: number | null) => (days === null ? null : Math.max(0, currentSetting.targetDays - days));
+  const foodGapDays = gapDays(survivalFoodDays);
 
-  // 飲水天數
-  const survivalWaterDays = useMemo(() => Math.floor(waterExpired.rawDays), [waterExpired]);
-
-  // 飲水缺口天數
-  const gapWaterDays = useMemo(() => {
-    return currentSetting.targetDays - survivalWaterDays < 0 ? 0 : currentSetting.targetDays - survivalWaterDays;
-  }, [currentSetting.targetDays, survivalWaterDays]);
+  // 飲水天數，沒有飲水需求時為 null
+  const survivalWaterDays = waterNeed > 0 ? Math.floor(waterExpired.rawDays) : null;
+  const gapWaterDays = gapDays(survivalWaterDays);
 
   // 需要輪替（介於目標天數與輪替天數之間）
   const withinRotationDaysStock = useMemo(() => {
@@ -375,16 +387,22 @@ export function useDashboardStats() {
     return allTypes.filter((type) => !notRequiredType.includes(type) && !existingTypes.includes(type));
   }, [stockList, specialNeedsStatus]);
 
-  // 生存天數 (五大維度共同取最小值)
+  const unsetNeeds = useMemo(() => findUnsetNeeds(household), [household]);
+
+  // 整體天數：五大維度取最小值，未設定需求的不列入；全部未設定時為 null
   const survivalDays = useMemo(() => {
-    const days = [survivalFoodDays, survivalWaterDays];
-    if (specialNeedsStatus.infant) days.push(specialNeedsStatus.infant.days);
-    if (specialNeedsStatus.pet) days.push(specialNeedsStatus.pet.days);
-    if (specialNeedsStatus.medicine) days.push(specialNeedsStatus.medicine.days);
-    return Math.min(...days);
+    const days = [
+      survivalFoodDays,
+      survivalWaterDays,
+      specialNeedsStatus.infant?.days,
+      specialNeedsStatus.pet?.days,
+      specialNeedsStatus.medicine?.days,
+    ].filter((d): d is number => typeof d === "number");
+    return days.length > 0 ? Math.min(...days) : null;
   }, [survivalFoodDays, survivalWaterDays, specialNeedsStatus]);
 
   const progressPercent = useMemo(() => {
+    if (survivalDays === null) return null;
     return Math.round(Math.min(100, (survivalDays / currentSetting.targetDays) * 100));
   }, [survivalDays, currentSetting.targetDays]);
 
@@ -398,6 +416,7 @@ export function useDashboardStats() {
     remainingCalories,
     // day
     survivalDays,
+    unsetNeeds,
     survivalFoodDays,
     foodGapDays,
     survivalWaterDays,

@@ -39,7 +39,7 @@ const typeIconMap: Record<string, React.ReactNode> = {
 const getIcon = (type: string) => typeIconMap[type] || <PackageOpen strokeWidth={1.8} size={18} />;
 
 export default function StockRisk() {
-  const { missingTypeStock, survivalFoodDays, survivalWaterDays, foodExpired, waterExpired, specialNeedsStatus, setting } = useDashboardStats();
+  const { missingTypeStock, survivalFoodDays, survivalWaterDays, foodExpired, waterExpired, specialNeedsStatus, setting, unsetNeeds } = useDashboardStats();
 
   const targetDays = setting?.targetDays || 30;
 
@@ -62,21 +62,21 @@ export default function StockRisk() {
       key: 'infant',
       label: stockType.infantStapleFood,
       icon: typeIconMap.infant,
-      days: specialNeedsStatus?.infant?.days || 0,
+      days: specialNeedsStatus?.infant?.days ?? null,
       expired: specialNeedsStatus?.infant?.expired,
     },
     pet: {
       key: 'pet',
       label: stockType.petStapleFood,
       icon: typeIconMap.pet,
-      days: specialNeedsStatus?.pet?.days || 0,
+      days: specialNeedsStatus?.pet?.days ?? null,
       expired: specialNeedsStatus?.pet?.expired,
     },
     medicine: {
       key: 'medicine',
       label: stockType.medicine,
       icon: typeIconMap.medicine,
-      days: specialNeedsStatus?.medicine?.days || 0,
+      days: specialNeedsStatus?.medicine?.days ?? null,
       expired: specialNeedsStatus?.medicine?.expired,
     },
   }
@@ -89,9 +89,11 @@ export default function StockRisk() {
   if (specialNeedsStatus?.medicine) rawPillars.push(rawPillarSetting.medicine);
 
   // 排序：最短天數排在最前（短板優先）
-  const survivalPillars = [...rawPillars].sort((a, b) => a.days - b.days);
-  const bottleneck = survivalPillars[0];
-  const isAllAchieved = bottleneck ? bottleneck.days >= targetDays : false;
+  // 未設定需求的維度排在最後，不參與短板判斷
+  const survivalPillars = [...rawPillars].sort((a, b) => (a.days ?? Infinity) - (b.days ?? Infinity));
+  const bottleneck = survivalPillars.find((pillar) => pillar.days !== null);
+  const bottleneckDays = bottleneck?.days ?? 0;
+  const isAllAchieved = !!bottleneck && bottleneckDays >= targetDays;
   const hasExpiredExtra = (pillar: RawPillarsType) => (pillar.expired?.expiredExtraDays ?? 0) > 0;
   const showExpiredLegend = survivalPillars.some(hasExpiredExtra);
 
@@ -186,26 +188,26 @@ export default function StockRisk() {
                       isAllAchieved ? "text-success" : "text-danger"
                     }`}
                   >
-                    {isAllAchieved ? "關鍵物資全數達標" : "家庭生存最短板"}
+                    {isAllAchieved ? (unsetNeeds.length > 0 ? "已設定的項目達標" : "關鍵物資全數達標") : "家庭生存最短板"}
                   </span>
                 </div>
                 {!isAllAchieved && (
                   <span className="text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-full bg-danger text-white shrink-0">
-                    差 {Math.max(0, targetDays - bottleneck.days)} 天
+                    差 {Math.max(0, targetDays - bottleneckDays)} 天
                   </span>
                 )}
               </div>
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
                 {isAllAchieved ? (
                   <>
-                    所有關鍵生存物資皆已達標（最低可支撐{" "}
-                    <strong className="text-foreground">{bottleneck.days}</strong> 天），備戰儲備十分充足。
+                    {unsetNeeds.length > 0 ? "已設定需求的物資皆已達標" : "所有關鍵生存物資皆已達標"}（最低可支撐{" "}
+                    <strong className="text-foreground">{bottleneckDays}</strong> 天），備戰儲備十分充足。
                   </>
                 ) : (
                   <>
                     限制生存天數的主因為{" "}
                     <strong className="text-foreground font-semibold">{bottleneck.label}</strong>
-                    （可支撐 <strong className="text-danger font-bold">{bottleneck.days}</strong> 天），
+                    （可支撐 <strong className="text-danger font-bold">{bottleneckDays}</strong> 天），
                     {hasExpiredExtra(bottleneck) ? "另有過期庫存，建議檢視並更換。" : "建議優先補充。"}
                   </>
                 )}
@@ -222,7 +224,24 @@ export default function StockRisk() {
 
             <div className="flex flex-col gap-2">
               {survivalPillars.map((pillar) => {
-                const isBottleneck = !isAllAchieved && pillar.key === bottleneck.key;
+                if (pillar.days === null) {
+                  return (
+                    <div
+                      key={pillar.key}
+                      className="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-xl border bg-muted/20 border-border/40"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="p-1.5 rounded-lg shrink-0 bg-muted text-muted-foreground">{pillar.icon}</div>
+                        <span className="text-sm font-semibold text-foreground truncate">{pillar.label}</span>
+                      </div>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-muted text-muted-foreground border-border/40 shrink-0">
+                        未設定需求
+                      </span>
+                    </div>
+                  );
+                }
+
+                const isBottleneck = !isAllAchieved && pillar.key === bottleneck?.key;
                 const status = getPillarStatus(pillar.days, isBottleneck);
                 const expiredExtraDays = pillar.expired?.expiredExtraDays ?? 0;
 
