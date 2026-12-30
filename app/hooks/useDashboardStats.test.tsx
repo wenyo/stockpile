@@ -217,3 +217,27 @@ describe("到期分類（ISSUE-010）", () => {
     expect(stats.withinRotationDaysStock.map((s) => s.id)).toEqual(["3", "4"]);
   });
 });
+
+describe("總熱量只計家庭食物（ISSUE-006）", () => {
+  const withCalories = (type: Stock["type"]) =>
+    ({ ...stockList[0], id: type, type, count: 1, totalCalories: 9999, feedTagId: undefined }) as Stock;
+
+  it("嬰幼兒與寵物的主食、副食品有填熱量時，不計入全家熱量", async () => {
+    const food = stockList.find((s) => s.id === "food_valid")!;
+    const others = (["infantStapleFood", "infantNonStapleFood", "petStapleFood", "petNonStapleFood"] as const).map(withCalories);
+    await render({ stockList: [food, ...others], household });
+
+    expect(stats.currentCalories).toBe(17000);
+    expect(stats.survivalFoodDays).toBe(8);
+  });
+
+  it("切換分類後殘留熱量的飲水不計入", async () => {
+    await render({ stockList: [withCalories("water")], household });
+    expect(stats.currentCalories).toBe(0);
+  });
+
+  it("不計入天數的過期寵物副食品，不算在已排除的項數內", async () => {
+    await render({ stockList: [{ ...withCalories("petNonStapleFood"), expirationDate: "2026-01-01" }], household });
+    expect(stats.excludedExpiredCount).toBe(0);
+  });
+});

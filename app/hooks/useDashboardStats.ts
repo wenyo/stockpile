@@ -51,7 +51,9 @@ const SPECIAL_CATEGORIES: Record<SpecialCategory, {
 const EMPTY_BREAKDOWN: ExpiredBreakdown = { rawDays: 0, rawDaysWithExpired: 0, expiredExtraDays: 0 };
 
 // 單筆物資對各維度的貢獻量；加總與「已排除 N 項」共用同一套規則
+// 只有家庭食物計入全家熱量；嬰幼兒與寵物食品另外依標籤計算
 export function stockCalories(stock: Stock): number {
+  if (stock.type !== "food") return 0;
   return (Number(stock.count) || 0) * (Number(stock.totalCalories) || 0);
 }
 

@@ -62,7 +62,7 @@ Stockpile 是離線優先（local-first）的家庭防災物資管理 PWA：依�
 
 ### 計算核心：`app/hooks/useDashboardStats.ts`
 儀表板所有指標都集中在這支 hook，從兩個 Context 衍生計算：
-- 食物天數 = Σ(`count` × `totalCalories`) ÷ 家庭每日 `dailyKcalNeed` 總和。
+- 食物天數 = `food` 類物資的 Σ(`count` × `totalCalories`) ÷ 家庭每日 `dailyKcalNeed` 總和。
 - 飲水 = `water` 類物資的 `count` × `volume`，需求包含成員 `dailyMlWater` 加上 `feedPortions` 的沖泡用水（依 `frequencyType` 換算成每日量）。
 - 到期分類（`getExpiryStatus`）：已過期／即將到期（含當天，≤ `targetDays`）／需輪替（介於 `targetDays` 與 `rotationDays` 之間）。
 - 資料缺漏：依 `app/interfaces/stock.ts` 的 `REQUIRED_FIELDS`（依物資類別）檢查。
