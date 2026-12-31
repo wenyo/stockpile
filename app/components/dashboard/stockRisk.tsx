@@ -19,6 +19,7 @@ import { stockType } from "@/constant/stock";
 import { useDashboardStats } from '@/hooks/useDashboardStats';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { SegmentedProgress, EXPIRED_STRIPE_STYLE } from "@/components/dashboard/segmentedProgress";
 
 // 物資類別圖示對應
 const typeIconMap: Record<string, React.ReactNode> = {
@@ -38,7 +39,7 @@ const typeIconMap: Record<string, React.ReactNode> = {
 const getIcon = (type: string) => typeIconMap[type] || <PackageOpen strokeWidth={1.8} size={18} />;
 
 export default function StockRisk() {
-  const { missingTypeStock, survivalFoodDays, survivalWaterDays, specialNeedsStatus, setting } = useDashboardStats();
+  const { missingTypeStock, survivalFoodDays, survivalWaterDays, foodExpired, waterExpired, specialNeedsStatus, setting, unsetNeeds, isHouseholdIncomplete } = useDashboardStats();
 
   const targetDays = setting?.targetDays || 30;
 
@@ -48,30 +49,35 @@ export default function StockRisk() {
       label: stockType.water,
       icon: typeIconMap.water,
       days: survivalWaterDays,
+      expired: waterExpired,
     },
     food: {
       key: 'food',
       label: stockType.food,
       icon: typeIconMap.food,
       days: survivalFoodDays,
+      expired: foodExpired,
     },
     infant: {
       key: 'infant',
       label: stockType.infantStapleFood,
       icon: typeIconMap.infant,
-      days: specialNeedsStatus?.infant?.days || 0,
+      days: specialNeedsStatus?.infant?.days ?? null,
+      expired: specialNeedsStatus?.infant?.expired,
     },
     pet: {
       key: 'pet',
       label: stockType.petStapleFood,
       icon: typeIconMap.pet,
-      days: specialNeedsStatus?.pet?.days || 0,
+      days: specialNeedsStatus?.pet?.days ?? null,
+      expired: specialNeedsStatus?.pet?.expired,
     },
     medicine: {
       key: 'medicine',
       label: stockType.medicine,
       icon: typeIconMap.medicine,
-      days: specialNeedsStatus?.medicine?.days || 0,
+      days: specialNeedsStatus?.medicine?.days ?? null,
+      expired: specialNeedsStatus?.medicine?.expired,
     },
   }
 
@@ -83,9 +89,13 @@ export default function StockRisk() {
   if (specialNeedsStatus?.medicine) rawPillars.push(rawPillarSetting.medicine);
 
   // 排序：最短天數排在最前（短板優先）
-  const survivalPillars = [...rawPillars].sort((a, b) => a.days - b.days);
-  const bottleneck = survivalPillars[0];
-  const isAllAchieved = bottleneck ? bottleneck.days >= targetDays : false;
+  // 未設定需求的維度排在最後，不參與短板判斷
+  const survivalPillars = [...rawPillars].sort((a, b) => (a.days ?? Infinity) - (b.days ?? Infinity));
+  const bottleneck = survivalPillars.find((pillar) => pillar.days !== null);
+  const bottleneckDays = bottleneck?.days ?? 0;
+  const isAllAchieved = !!bottleneck && bottleneckDays >= targetDays;
+  const hasExpiredExtra = (pillar: RawPillarsType) => (pillar.expired?.expiredExtraDays ?? 0) > 0;
+  const showExpiredLegend = survivalPillars.some(hasExpiredExtra);
 
   // 致命物資分類
   const criticalTypes = ['water', 'food', 'infantStapleFood', 'petStapleFood', 'medicine', 'medical'];
@@ -97,7 +107,7 @@ export default function StockRisk() {
 
   // 系統語意健康度色彩計算（依照 preparednessLevels 體系）
   const getPillarStatus = (days: number, isBottleneck: boolean) => {
-    const percent = Math.min(100, Math.round((days / targetDays) * 100));
+    const percent = Math.min(100, Math.floor((days * 100) / targetDays));
 
     if (days >= targetDays) {
       return {
@@ -157,6 +167,10 @@ export default function StockRisk() {
         </CardHeader>
 
         <CardContent className="p-4 sm:p-5 pt-4 flex flex-col gap-4">
+          {isHouseholdIncomplete ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">家庭成員資料不完整，補齊並確認後才會顯示各項天數。</p>
+          ) : (
+          <>
           {/* 家庭最短板精煉 Banner */}
           {bottleneck && (
             <div
@@ -178,26 +192,27 @@ export default function StockRisk() {
                       isAllAchieved ? "text-success" : "text-danger"
                     }`}
                   >
-                    {isAllAchieved ? "關鍵物資全數達標" : "家庭生存最短板"}
+                    {isAllAchieved ? (unsetNeeds.length > 0 ? "已設定的項目達標" : "關鍵物資全數達標") : "家庭生存最短板"}
                   </span>
                 </div>
                 {!isAllAchieved && (
                   <span className="text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-full bg-danger text-white shrink-0">
-                    差 {Math.max(0, targetDays - bottleneck.days)} 天
+                    差 {Math.max(0, targetDays - bottleneckDays)} 天
                   </span>
                 )}
               </div>
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
                 {isAllAchieved ? (
                   <>
-                    所有關鍵生存物資皆已達標（最低可支撐{" "}
-                    <strong className="text-foreground">{bottleneck.days}</strong> 天），備戰儲備十分充足。
+                    {unsetNeeds.length > 0 ? "已設定需求的物資皆已達標" : "所有關鍵生存物資皆已達標"}（最低可支撐{" "}
+                    <strong className="text-foreground">{bottleneckDays}</strong> 天），備戰儲備十分充足。
                   </>
                 ) : (
                   <>
                     限制生存天數的主因為{" "}
                     <strong className="text-foreground font-semibold">{bottleneck.label}</strong>
-                    （可支撐 <strong className="text-danger font-bold">{bottleneck.days}</strong> 天），建議優先補充。
+                    （可支撐 <strong className="text-danger font-bold">{bottleneckDays}</strong> 天），
+                    {hasExpiredExtra(bottleneck) ? "另有過期庫存，建議檢視並更換。" : "建議優先補充。"}
                   </>
                 )}
               </p>
@@ -213,8 +228,26 @@ export default function StockRisk() {
 
             <div className="flex flex-col gap-2">
               {survivalPillars.map((pillar) => {
-                const isBottleneck = !isAllAchieved && pillar.key === bottleneck.key;
+                if (pillar.days === null) {
+                  return (
+                    <div
+                      key={pillar.key}
+                      className="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-xl border bg-muted/20 border-border/40"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="p-1.5 rounded-lg shrink-0 bg-muted text-muted-foreground">{pillar.icon}</div>
+                        <span className="text-sm font-semibold text-foreground truncate">{pillar.label}</span>
+                      </div>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-muted text-muted-foreground border-border/40 shrink-0">
+                        未設定需求
+                      </span>
+                    </div>
+                  );
+                }
+
+                const isBottleneck = !isAllAchieved && pillar.key === bottleneck?.key;
                 const status = getPillarStatus(pillar.days, isBottleneck);
+                const expiredExtraDays = pillar.expired?.expiredExtraDays ?? 0;
 
                 return (
                   <div
@@ -262,19 +295,49 @@ export default function StockRisk() {
                       </div>
                     </div>
 
-                    {/* Row 2: Progress Bar */}
+                    {/* Row 2: Progress Bar（有過期庫存時以未捨去的比例分段） */}
                     <div className="w-full pt-0.5">
-                      <Progress
-                        value={status.percent}
-                        indicatorColor={status.barColor}
-                        className="h-2 w-full bg-muted/60"
-                      />
+                      {expiredExtraDays > 0 && pillar.expired ? (
+                        <SegmentedProgress
+                          value={(pillar.expired.rawDays / targetDays) * 100}
+                          extraValue={((pillar.expired.rawDaysWithExpired - pillar.expired.rawDays) / targetDays) * 100}
+                          indicatorColor={status.barColor}
+                          label={`${pillar.label}儲備進度`}
+                          className="h-2 w-full bg-muted/60"
+                        />
+                      ) : (
+                        <Progress
+                          value={status.percent}
+                          indicatorColor={status.barColor}
+                          className="h-2 w-full bg-muted/60"
+                        />
+                      )}
                     </div>
+                    {expiredExtraDays > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        另有相當於 <span className="font-semibold text-foreground tabular-nums">{expiredExtraDays}</span> 天用量的過期庫存
+                      </p>
+                    )}
                   </div>
                 );
               })}
             </div>
+
+            {showExpiredLegend && (
+              <div className="flex items-center justify-end gap-4 px-1 pt-1 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2 w-4 rounded-full bg-muted-foreground/60" />
+                  有效庫存
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2 w-4 rounded-full border bg-muted-foreground/15" style={EXPIRED_STRIPE_STYLE} />
+                  過期庫存
+                </span>
+              </div>
+            )}
           </div>
+          </>
+          )}
         </CardContent>
       </Card>
 
@@ -357,7 +420,7 @@ export default function StockRisk() {
           )}
 
           {sortedMissingTypes.length > 0 && (
-            <div className="mt-4 pt-3 border-t border-border/30 flex items-center justify-between text-xs text-muted-foreground">
+            <div className="mt-4 pt-3 border-t border-border/30 flex items-center justify-end text-xs text-muted-foreground">
               <span>⚠️ 標註「致命缺失」之物資為生存不可或缺項目</span>
             </div>
           )}

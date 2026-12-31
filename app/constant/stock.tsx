@@ -1,5 +1,4 @@
 export const WARNING_COUNT = 10;
-export const WARNING_DAYS = 30;
 export const stockType = {
   food: "家庭食物",
   infantStapleFood: "嬰幼兒主食", // 列入生存必要計算

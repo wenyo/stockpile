@@ -4,10 +4,16 @@ import { type Tag, type Stock } from "@/interfaces/stock";
 
 import { sampleHouseholdData, sampleFeedTags } from "@/constant/sampleData";
 import { StockListContext } from "@/store/stockList";
+import type { BackupData } from "@/utils/backup";
+import { clearImportUndo, isUndoExpired, readImportUndo, type ImportUndo } from "@/utils/importUndo";
+import { repairStorage } from "@/utils/storageRescue";
+import { defaultSetting, normalizeSetting, type SettingConfig } from "@/utils/setting";
 
-export type SettingConfig = {
-  targetDays: number;
-  rotationDays: number;
+// 已通過驗證、等待使用者在確認視窗決定是否覆蓋的備份
+export type PendingImport = {
+  fileName: string;
+  data: BackupData;
+  exportedAt: string | null;
 };
 
 type SettingContextType = {
@@ -26,6 +32,10 @@ type SettingContextType = {
   replaceSetting: (newSetting: SettingConfig) => void;
   replaceHousehold: (newHousehold: HouseholdMember[]) => void;
   replaceStockTags: (newTags:Tag[]) => void;
+  pendingImport: PendingImport | null;
+  setPendingImport: (pending: PendingImport | null) => void;
+  importUndo: ImportUndo | null;
+  setImportUndo: (undo: ImportUndo | null) => void;
 };
 
 export function migrateTagsWithUnits(
@@ -76,11 +86,6 @@ export function migrateTagsWithUnits(
   return { migratedTags, hasChanged };
 }
 
-const defaultSetting: SettingConfig = {
-  targetDays: 30,
-  rotationDays: 90,
-};
-
 export const SettingContext = createContext<SettingContextType>({
   setting: null,
   updateSetting: () => {},
@@ -97,6 +102,10 @@ export const SettingContext = createContext<SettingContextType>({
   replaceSetting: () => {},
   replaceHousehold: () => {},
   replaceStockTags: () => {},
+  pendingImport: null,
+  setPendingImport: () => {},
+  importUndo: null,
+  setImportUndo: () => {},
 });
 
 export function SettingProvider({ children }: { children: ReactNode }) {
@@ -105,19 +114,18 @@ export function SettingProvider({ children }: { children: ReactNode }) {
   const [stockTags, setFeedTags] = useState<Tag[]>([]);
   const [editHousehold, setEditHousehold] = useState<HouseholdMember | null>(null);
   const [deleteHousehold, setDeleteHousehold] = useState<HouseholdMember | null>(null);
+  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+  const [importUndo, setImportUndo] = useState<ImportUndo | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
 
-  const { isDemo } = useContext(StockListContext);
+  const { today, isDemo, demoExitMode } = useContext(StockListContext);
 
   // init
-  useEffect(() => {    
-    if(isDemo) {
-      return;
-    }
-
+  useEffect(() => {
+    repairStorage();
     const localStorageSetting = localStorage.getItem("stockpile_setting");
     if (localStorageSetting) {
-      setSetting(JSON.parse(localStorageSetting));
+      setSetting(normalizeSetting(JSON.parse(localStorageSetting)));
     }
 
     const localStorageHousehold = localStorage.getItem("stockpile_household");
@@ -160,16 +168,26 @@ export function SettingProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("stockpile_stockTags", JSON.stringify(migratedTags));
     }
     setFeedTags(migratedTags);
+    setImportUndo(readImportUndo());
 
     setIsInitialized(true);
   }, []);
+
+  // 開啟 App 或跨日時清除過期的復原點
+  useEffect(() => {
+    if (importUndo && isUndoExpired(importUndo, today)) {
+      clearImportUndo();
+      setImportUndo(null);
+    }
+  }, [importUndo, today]);
 
   useEffect(() => {
     if (!isInitialized) {
       return;
     }
 
-    if (isDemo) {
+    // demoExitMode 與 isDemo 在同一次更新中設定，這裡讀到的是本次退出的模式
+    if (isDemo || demoExitMode === "keepSample") {
       setSetting(defaultSetting);
       setHousehold(sampleHouseholdData);
       setFeedTags(sampleFeedTags);
@@ -199,7 +217,7 @@ export function SettingProvider({ children }: { children: ReactNode }) {
   }, [stockTags, isDemo]);
 
   const updateSetting = (newSetting: Partial<SettingConfig>) => {
-    setSetting((prevSetting) => ({ ...prevSetting, ...newSetting }));
+    setSetting((prevSetting) => normalizeSetting({ ...prevSetting, ...newSetting }));
   };
 
   const updateHousehold = (newHousehold: Partial<HouseholdMember>) => {
@@ -226,12 +244,12 @@ export function SettingProvider({ children }: { children: ReactNode }) {
     return id;
   };
 
-  const replaceSetting = (newSetting: SettingConfig) => setSetting(newSetting);
+  const replaceSetting = (newSetting: SettingConfig) => setSetting(normalizeSetting(newSetting));
   const replaceHousehold = (newHousehold: HouseholdMember[]) => setHousehold(newHousehold);
   const replaceStockTags = (newTags:Tag[]) => setFeedTags(newTags);
 
   return (
-    <SettingContext.Provider value={{ setting, updateSetting, household, updateHousehold, addHousehold, removeHousehold, editHousehold, setEditHousehold, deleteHousehold, setDeleteHousehold, stockTags, addStockTag, replaceSetting, replaceHousehold, replaceStockTags }}>
+    <SettingContext.Provider value={{ setting, updateSetting, household, updateHousehold, addHousehold, removeHousehold, editHousehold, setEditHousehold, deleteHousehold, setDeleteHousehold, stockTags, addStockTag, replaceSetting, replaceHousehold, replaceStockTags, pendingImport, setPendingImport, importUndo, setImportUndo }}>
       {children}
     </SettingContext.Provider>
   );

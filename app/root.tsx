@@ -13,24 +13,14 @@ import "./app.css";
 import { ModalProvider } from "@/store/modal";
 import { StockListProvider } from "@/store/stockList";
 import { SettingProvider } from "@/store/setting";
+import { RescueProvider } from "@/store/rescue";
+import ErrorPage from "@/components/errorPage";
+import RescueBanner from "@/components/rescueBanner";
 import { PWABadge } from "@/components/pwa-badge";
 import Header from "@/components/header";
 import Modal from "@/components/modal/index";
 import { Toaster } from "@/components/ui/sonner";
 import AppTour from "@/components/tour";
-
-export const links: Route.LinksFunction = () => [
-  { rel: "preconnect", href: "https://fonts.googleapis.com" },
-  {
-    rel: "preconnect",
-    href: "https://fonts.gstatic.com",
-    crossOrigin: "anonymous",
-  },
-  {
-    rel: "stylesheet",
-    href: "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap",
-  },
-];
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -40,7 +30,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <link rel="icon" href={`${import.meta.env.BASE_URL}favicon.ico`} />
         <link rel="manifest" href={`${import.meta.env.BASE_URL}manifest.webmanifest`} />
-        <link rel="canonical" href="https://wenyo.github.io/stockpile/" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
@@ -80,11 +69,14 @@ export default function App() {
       <ModalProvider>
         <StockListProvider>
           <SettingProvider>
-            <AppTour />
-            <Modal />
-            <Header />
-            <Outlet />
-            <Toaster />
+            <RescueProvider>
+              <AppTour />
+              <Modal />
+              <Header />
+              <RescueBanner />
+              <Outlet />
+              <Toaster position="top-right" offset={{top:96, right:12}} mobileOffset={{top: "calc(env(safe-area-inset-top) + 100px)"}}/>
+            </RescueProvider>
           </SettingProvider>
         </StockListProvider>
       </ModalProvider>
@@ -93,30 +85,5 @@ export default function App() {
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  let message = "Oops!";
-  let details = "An unexpected error occurred.";
-  let stack: string | undefined;
-
-  if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? "404" : "Error";
-    details =
-      error.status === 404
-        ? "The requested page could not be found."
-        : error.statusText || details;
-  } else if (import.meta.env.DEV && error && error instanceof Error) {
-    details = error.message;
-    stack = error.stack;
-  }
-
-  return (
-    <main className="pt-16 p-4 container mx-auto">
-      <h1>{message}</h1>
-      <p>{details}</p>
-      {stack && (
-        <pre className="w-full p-4 overflow-x-auto">
-          <code>{stack}</code>
-        </pre>
-      )}
-    </main>
-  );
+  return <ErrorPage error={error} isNotFound={isRouteErrorResponse(error) && error.status === 404} />;
 }

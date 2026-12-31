@@ -1,81 +1,81 @@
-import { useContext, useRef } from "react";
-import { Plus, Target, RotateCw, UsersRound, Baby, PawPrint, User, Smile, Download, Upload, ShieldCheck, Smartphone, Info, MessageCircleQuestionMark } from "lucide-react";
+import { useContext, useRef, useState } from "react";
+import { Plus, Target, RotateCw, UsersRound, Download, Upload, ShieldCheck, Smartphone, Info, MessageCircleQuestionMark } from "lucide-react";
 import { getIdentityIcon } from "@/utils/family";
 import { type HouseholdMember } from "@/interfaces/family";
 import { modalTypeConstant } from "@/interfaces/modal";
 import { identityConstants } from "@/constant/family";
-import { SettingContext, migrateTagsWithUnits } from "@/store/setting";
+import { SettingContext } from "@/store/setting";
 import { StockListContext } from "@/store/stockList";
 import { ModalContext } from "@/store/modal";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
+import ImportUndoCard from "@/components/importUndoCard";
+import RescueCard from "@/components/rescueCard";
+import { DaysInput } from "@/components/daysInput";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { defaultSetting, type SettingConfig } from "@/utils/setting";
+import { downloadJson } from "@/utils/download";
+import { createBackup, parseBackup } from "@/utils/backup";
 
 export default function SettingComponent() {
-  const { setting, updateSetting, household, setEditHousehold, setDeleteHousehold, replaceSetting, replaceHousehold, stockTags, replaceStockTags } = useContext(SettingContext);
-  const { isDemo, setIsDemo, stockList, replaceStockList } = useContext(StockListContext);
+  const { setting, updateSetting, household, setEditHousehold, setDeleteHousehold, stockTags, setPendingImport } = useContext(SettingContext);
+  const { isDemo, stockList, lastInventoryConfirmedAt } = useContext(StockListContext);
   const { openModal } = useContext(ModalContext);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const { targetDays, rotationDays } = setting ?? defaultSetting;
+  const [daysNotice, setDaysNotice] = useState<{ field: keyof SettingConfig; message: string } | null>(null);
+
+  const commitTargetDays = (input: number) => {
+    const days = Math.floor(input);
+    if (days < 1) {
+      setDaysNotice({ field: "targetDays", message: "目標天數至少 1 天，已還原為原本的設定。" });
+      return;
+    }
+    updateSetting({ targetDays: days });
+    setDaysNotice(days > rotationDays ? { field: "rotationDays", message: `輪替天數已一併調整為 ${days} 天，因為不得小於目標天數。` } : null);
+  };
+
+  const commitRotationDays = (input: number) => {
+    const days = Math.floor(input);
+    if (days < targetDays) {
+      setDaysNotice({ field: "rotationDays", message: `輪替天數不得小於目標天數（${targetDays} 天），已還原為原本的設定。` });
+      return;
+    }
+    updateSetting({ rotationDays: days });
+    setDaysNotice(null);
+  };
+
   const handleExport = () => {
-    const data = {
-      version: 1,
+    if (!setting) return;
+    downloadJson("stockpile_backup", createBackup({
       setting,
       household,
       stockList,
       stockTags,
-    };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `stockpile_backup_${new Date().toISOString().split("T")[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+      lastInventoryConfirmedAt: lastInventoryConfirmedAt?.toISOString() ?? null,
+    }));
   };
 
+  // 驗證通過才開啟確認視窗，實際覆蓋在 importConfirm 進行
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (isDemo) {
-      if (!confirm("匯入檔案將會覆蓋目前的內容，且因為目前在 Demo 模式，將會結束 Demo 狀態，確定要繼續嗎？")) {
-        e.target.value = '';
-        return;
-      }
-      setIsDemo(false);
-    } else {
-      if (!confirm("警告：匯入檔案將會「完全覆蓋」目前的儲備資料與家庭成員設定。確定要繼續嗎？")) {
-        e.target.value = '';
-        return;
-      }
-    }
+    e.target.value = '';
+    if (!file || isDemo) return;
 
     const reader = new FileReader();
     reader.onload = (event) => {
-      try {
-        const data = JSON.parse(event.target?.result as string);
-        if (data.setting) replaceSetting(data.setting);
-        if (data.household) replaceHousehold(data.household);
-        if (data.stockList) replaceStockList(data.stockList);
-        const tagsToImport = data.stockTags || data.feedTags;
-        if (tagsToImport) {
-          const { migratedTags } = migrateTagsWithUnits(
-            tagsToImport,
-            data.household || [],
-            data.stockList || []
-          );
-          replaceStockTags(migratedTags);
-        }
-        toast.success("資料匯入成功");
-      } catch (err) {
-        toast.error("資料匯入失敗，檔案格式不正確");
+      const result = parseBackup(String(event.target?.result ?? ""));
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
       }
+      setPendingImport({ fileName: file.name, data: result.data, exportedAt: result.exportedAt });
+      openModal(modalTypeConstant.IMPORT_CONFIRM);
     };
+    reader.onerror = () => toast.error("資料匯入失敗：無法讀取檔案");
     reader.readAsText(file);
-    e.target.value = '';
   };
 
   const editMember = (member: HouseholdMember) => {
@@ -107,10 +107,11 @@ export default function SettingComponent() {
               <div className="flex flex-col">
                 <span className="font-semibold text-base text-foreground">目標天數</span>
                 <span className="text-sm text-muted-foreground mt-0.5">設定遇到緊急狀況時，期望能維持全家生存的目標天數。</span>
+                {daysNotice?.field === "targetDays" && <span role="status" className="text-sm text-warning mt-1">{daysNotice.message}</span>}
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0 md:w-32">
-              <Input type="number" name="targetDays" className="h-10 text-center text-lg font-semibold" value={setting?.targetDays || 30} onChange={(e) => updateSetting({ targetDays: Number(e.target.value) })} />
+              <DaysInput name="targetDays" label="目標天數" value={targetDays} onCommit={commitTargetDays} />
               <span className="text-muted-foreground font-medium whitespace-nowrap">天</span>
             </div>
           </div>
@@ -123,10 +124,11 @@ export default function SettingComponent() {
               <div className="flex flex-col">
                 <span className="font-semibold text-base text-foreground">輪替天數</span>
                 <span className="text-sm text-muted-foreground mt-0.5">建議定期檢查庫存並將快過期的物資替換掉的天數週期。</span>
+                {daysNotice?.field === "rotationDays" && <span role="status" className="text-sm text-warning mt-1">{daysNotice.message}</span>}
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0 md:w-32">
-              <Input type="number" name="rotationDays" className="h-10 text-center text-lg font-semibold" value={setting?.rotationDays || 90} onChange={(e) => updateSetting({ rotationDays: Number(e.target.value) })} />
+              <DaysInput name="rotationDays" label="輪替天數" value={rotationDays} onCommit={commitRotationDays} />
               <span className="text-muted-foreground font-medium whitespace-nowrap">天</span>
             </div>
           </div>
@@ -222,7 +224,7 @@ export default function SettingComponent() {
           <CardDescription>備份您的資料或將資料移轉到其他裝置 (例如 PWA App)</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-row sm:flex-col gap-4">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             <Button variant="outline" className="border-border/60 gap-2 h-12 text-primary hover:text-primary hover:border-primary/50 hover:bg-primary/5" onClick={handleExport}>
               <Download size={18} />
               備份資料
@@ -235,14 +237,19 @@ export default function SettingComponent() {
                 ref={fileInputRef} 
                 onChange={handleImport}
               />
-              <Button variant="outline" className="border-border/60 gap-2 h-12 text-primary hover:text-primary hover:border-primary/50 hover:bg-primary/5" onClick={() => fileInputRef.current?.click()}>
+              <Button variant="outline" disabled={isDemo} className="w-full border-border/60 gap-2 h-12 text-primary hover:text-primary hover:border-primary/50 hover:bg-primary/5" onClick={() => fileInputRef.current?.click()}>
                 <Upload size={18} />
                 資料匯入
               </Button>
             </div>
           </div>
+          {isDemo && (
+            <p className="mt-3 text-sm text-muted-foreground">目前在 Demo 模式，請先退出 Demo 模式再匯入資料。</p>
+          )}
+          <ImportUndoCard />
         </CardContent>
       </Card>
+      <RescueCard />
     </div>
   );
 }

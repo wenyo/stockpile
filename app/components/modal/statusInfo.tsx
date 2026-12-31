@@ -43,8 +43,9 @@ export default function StatusInfoModal() {
             </thead>
             <tbody>
               {preparednessLevels.map((level, index) => {
-                const minDays = Math.round(((setting?.targetDays || 30) * level.minPercentage) / 100);
+                const minDays = Math.ceil(((setting?.targetDays || 30) * level.minPercentage) / 100);
                 const isCurrent =
+                  progressPercent !== null &&
                   progressPercent >= level.minPercentage &&
                   (index === 0 || progressPercent < preparednessLevels[index - 1].minPercentage);
 

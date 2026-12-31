@@ -4,6 +4,9 @@ import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
+// React Router 產生的 SPA 頁面，任何路徑都能用它開啟
+const OFFLINE_PAGE = "__spa-fallback.html";
+
 export default defineConfig({
   base: "/stockpile/",
   plugins: [tailwindcss(), reactRouter(), 
@@ -53,30 +56,11 @@ export default defineConfig({
       "description": "Stockpile 是免費的家庭防災物資管理工具，可依家庭成員需求計算食物、飲水、嬰幼兒與寵物主食、必要用藥的可支撐天數，掌握物資短缺與保存期限，協助你知道目前還能撐多久、接下來最需要補充什麼。"
     },
     workbox: {
-      runtimeCaching: [
-       {
-         urlPattern: /someInterface/i, // 接口緩存
-         handler: 'CacheFirst',
-         options: {
-           cacheName: 'interface-cache'
-         }
-       },
-       {
-         urlPattern: /(.*?)\.(js|css|ts)/, // 靜態資源緩存
-         handler: 'CacheFirst',
-         options: {
-           cacheName: 'js-css-cache'
-         }
-       },
-       {
-         urlPattern: /(.*?)\.(png|jpe?g|svg|gif|bmp|psd|tiff|tga|eps)/, // 圖片緩存
-         handler: 'CacheFirst',
-         options: {
-           cacheName: 'image-cache'
-         }
-       }
-     ]
-   }
+      // 只用預先快取，改版時會自動清除舊檔；本專案沒有 API，不需要執行時快取
+      globPatterns: ["**/*.{js,css}", OFFLINE_PAGE, "assets/inter-latin-wght-*.woff2"],
+      navigateFallback: OFFLINE_PAGE,
+      navigateFallbackDenylist: [/\.\w+$/], // sitemap.xml 等檔案直接連網取得
+    },
   })],
   resolve: {
     alias: {

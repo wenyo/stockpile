@@ -28,13 +28,14 @@ export function meta({}: Route.MetaArgs) {
     { property: "og:type", content: "website" },
     {
       property: "og:url",
-      content: "https://wenyo.github.io/stockpile/stock-list",
+      content: "https://wenyo.github.io/stockpile/stock-list/",
     },
     {
       property: "og:image",
       content: "https://wenyo.github.io/stockpile/pwa-512x512.png",
     },
     { property: "og:locale", content: "zh_TW" },
+    { tagName: "link", rel: "canonical", href: "https://wenyo.github.io/stockpile/stock-list/" },
   ];
 }
 
