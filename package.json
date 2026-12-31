@@ -48,5 +48,5 @@
     "vitest": "^5.1.0",
     "workbox-window": "^7.4.1"
   },
-  "version": "1.5.3"
+  "version": "1.5.4"
 }
